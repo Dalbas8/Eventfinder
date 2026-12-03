@@ -1,0 +1,1457 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Event Finder</title>
+<meta name="description" content="Leia ja lisa üritusi üle Eesti kaardil. Küsi kohta peole ja kinnita oma külalisi.">
+<meta name="theme-color" content="#E11D48">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2C10 2 5.5 6.6 5.5 12.4 5.5 20 16 30 16 30s10.5-10 10.5-17.6C26.5 6.6 22 2 16 2z' fill='%23E11D48'/%3E%3Ccircle cx='16' cy='12.5' r='4.2' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F5F4F1;
+    --surface: #FFFFFF;
+    --surface-2: #F1EFEB;
+    --ink: #17161B;
+    --ink-2: #4A4852;
+    --muted: #85828C;
+    --line: #E6E3DD;
+    --line-2: #D5D1C9;
+    --accent: #E11D48;
+    --accent-hover: #BE123C;
+    --accent-soft: rgba(225, 29, 72, .10);
+    --on-accent: #FFFFFF;
+    --ok: #047857;
+    --ok-soft: rgba(5, 150, 105, .12);
+    --warn: #B45309;
+    --warn-soft: rgba(217, 119, 6, .14);
+    --bad: #DC2626;
+    --bad-soft: rgba(220, 38, 38, .10);
+    --shadow: 0 1px 2px rgba(20, 18, 30, .06), 0 10px 30px rgba(20, 18, 30, .10);
+    --radius: 14px;
+    --side: 400px;
+    --head: 60px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0E0E11;
+      --surface: #17171B;
+      --surface-2: #202026;
+      --ink: #F3F2F5;
+      --ink-2: #BEBCC5;
+      --muted: #807E89;
+      --line: #28282F;
+      --line-2: #36363F;
+      --accent: #FB7185;
+      --accent-hover: #FDA4AF;
+      --accent-soft: rgba(251, 113, 133, .15);
+      --on-accent: #2A0710;
+      --ok: #34D399;
+      --ok-soft: rgba(52, 211, 153, .14);
+      --warn: #FBBF24;
+      --warn-soft: rgba(251, 191, 36, .14);
+      --bad: #F87171;
+      --bad-soft: rgba(248, 113, 113, .14);
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    height: 100dvh;
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.45 "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Päis ---------- */
+  .top {
+    height: var(--head); flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 16px;
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    position: relative; z-index: 1100;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; }
+  .brand svg { width: 22px; height: 22px; flex: none; }
+  .mode-chip {
+    font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn);
+    border: 0; cursor: pointer;
+  }
+  .spacer { flex: 1; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 38px; padding: 0 14px; border-radius: 10px;
+    border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+    font-weight: 600; font-size: 14px; white-space: nowrap;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--surface-2); }
+  .btn.ok { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .btn.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .btn.sm { height: 32px; padding: 0 11px; font-size: 13px; border-radius: 8px; }
+  .btn.block { width: 100%; }
+  .btn svg { width: 16px; height: 16px; }
+
+  .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface-2); border: 1px solid var(--line-2);
+    font-weight: 700; font-size: 14px;
+  }
+  .avatar.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .avatar svg { width: 18px; height: 18px; }
+
+  .menu {
+    position: absolute; top: calc(var(--head) - 6px); right: 12px; width: 240px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 6px; z-index: 1200;
+  }
+  .menu .who { padding: 10px 10px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .menu .who b { display: block; }
+  .menu .who span { font-size: 13px; color: var(--muted); word-break: break-all; }
+  .menu button { width: 100%; text-align: left; padding: 9px 10px; border: 0; background: none; border-radius: 8px; }
+  .menu button:hover { background: var(--surface-2); }
+
+  /* ---------- Paigutus ---------- */
+  .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
+  .side {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--surface); border-right: 1px solid var(--line);
+    position: relative; z-index: 900;
+  }
+  .map-wrap { position: relative; min-height: 0; z-index: 0; isolation: isolate; }
+  #map { position: absolute; inset: 0; background: var(--surface-2); }
+
+  .sheet-handle { display: none; }
+
+  .tabs { display: flex; gap: 4px; padding: 12px 14px 0; border-bottom: 1px solid var(--line); flex: none; }
+  .tab {
+    position: relative; border: 0; background: none; padding: 9px 10px 11px;
+    font-weight: 600; font-size: 14px; color: var(--muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 19px; height: 19px; padding: 0 5px; margin-left: 5px; border-radius: 999px;
+    background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700;
+  }
+
+  .filters { padding: 12px 14px 10px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); flex: none; }
+  .search {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
+    border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg);
+  }
+  .search svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; }
+  .search:focus-within { border-color: var(--accent); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; height: 30px; padding: 0 11px; border-radius: 999px;
+    border: 1px solid var(--line-2); background: var(--surface);
+    font-size: 13px; font-weight: 500; color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+
+  .list { flex: 1; overflow-y: auto; padding: 10px 10px 24px; }
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 6px 8px; font-size: 13px; color: var(--muted); }
+
+  .card {
+    width: 100%; display: flex; gap: 12px; text-align: left;
+    padding: 12px; border: 1px solid transparent; border-radius: 12px; background: none;
+  }
+  .card:hover, .card.hl { background: var(--surface-2); }
+  .card + .card { margin-top: 2px; }
+  .date-tile {
+    flex: none; width: 50px; height: 54px; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--c-soft, var(--accent-soft)); color: var(--c, var(--accent));
+    line-height: 1.05;
+  }
+  .date-tile b { font-size: 20px; font-weight: 800; }
+  .date-tile span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .card-body { min-width: 0; flex: 1; }
+  .card-title { font-weight: 700; font-size: 15px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .card-meta { font-size: 13px; color: var(--ink-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 22px; padding: 0 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--ink-2);
+  }
+  .card:hover .pill, .card.hl .pill { background: var(--surface); }
+  .pill.ok { background: var(--ok-soft) !important; color: var(--ok); }
+  .pill.warn { background: var(--warn-soft) !important; color: var(--warn); }
+  .pill.bad { background: var(--bad-soft) !important; color: var(--bad); }
+  .pill.acc { background: var(--accent-soft) !important; color: var(--accent); }
+
+  .empty { text-align: center; padding: 40px 24px; color: var(--muted); }
+  .empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+  .empty .btn { margin-top: 14px; }
+
+  /* Minu üritused / soovid */
+  .group { border: 1px solid var(--line); border-radius: 12px; margin: 0 2px 12px; overflow: hidden; }
+  .group-head { display: flex; gap: 10px; align-items: center; padding: 12px; background: var(--surface-2); border: 0; width: 100%; text-align: left; }
+  .group-head .card-title { -webkit-line-clamp: 1; }
+  .req { padding: 12px; border-top: 1px solid var(--line); }
+  .req-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .req-name { font-weight: 700; }
+  .req-msg { margin-top: 6px; font-size: 14px; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
+  .req-contact { margin-top: 4px; font-size: 13px; color: var(--muted); word-break: break-word; }
+  .req-actions { display: flex; gap: 6px; margin-top: 10px; }
+  .req-none { padding: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .sub-label { padding: 10px 12px 0; border-top: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sub-label + .req { border-top: 0; }
+
+  /* ---------- Kaart ---------- */
+  .leaflet-container { font: inherit; background: var(--surface-2); }
+  .pin-wrap { background: none; border: 0; }
+  .pin {
+    position: absolute; left: 0; top: 0; width: 36px; height: 36px;
+    border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: var(--c); border: 2.5px solid #fff;
+    box-shadow: 0 3px 8px rgba(0,0,0,.3);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .15s;
+  }
+  .pin span { transform: rotate(45deg); font-size: 16px; line-height: 1; }
+  .pin-wrap:hover .pin, .pin-wrap.hl .pin { transform: rotate(-45deg) scale(1.15); }
+  .pin.draft { background: var(--ink); animation: bob 1s ease-in-out infinite alternate; }
+  @keyframes bob { to { margin-top: -4px; } }
+  .cluster {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: var(--accent); color: var(--on-accent);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 15px;
+    box-shadow: 0 0 0 6px var(--accent-soft), 0 3px 10px rgba(0,0,0,.25);
+  }
+  .leaflet-tooltip.tip {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; box-shadow: var(--shadow); font-weight: 600; padding: 6px 9px;
+  }
+  .leaflet-tooltip.tip::before { display: none; }
+  .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--line) !important; }
+  .leaflet-bar a:hover { background: var(--surface-2); }
+  .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent) !important; color: var(--muted); }
+  .leaflet-control-attribution a { color: var(--ink-2); }
+
+  .pick-bar {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 8px 8px 16px; border-radius: 12px;
+    background: var(--ink); color: var(--surface); box-shadow: var(--shadow);
+    font-weight: 600; font-size: 14px; max-width: calc(100% - 32px);
+  }
+  .pick-bar .btn { height: 32px; background: transparent; color: var(--surface); border-color: color-mix(in srgb, var(--surface) 35%, transparent); }
+  .map-wrap.picking #map { cursor: crosshair; }
+
+  .fab-locate {
+    position: absolute; right: 10px; top: 86px; z-index: 1000;
+    width: 34px; height: 34px; border-radius: 4px; border: 2px solid rgba(0,0,0,.2); background-clip: padding-box;
+    background: var(--surface); display: flex; align-items: center; justify-content: center;
+  }
+  .fab-locate svg { width: 16px; height: 16px; }
+
+  /* ---------- Dialoogid ---------- */
+  dialog.dlg {
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
+    padding: 0; border: 1px solid var(--line); border-radius: 18px;
+    background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  dialog.dlg[open] { display: flex; flex-direction: column; }
+  dialog.dlg > form { display: flex; flex-direction: column; min-height: 0; flex: 1; margin: 0; }
+  dialog::backdrop { background: rgba(10, 10, 14, .5); backdrop-filter: blur(2px); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); flex: none; }
+  .dlg-head h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  .x { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--surface-2); font-size: 20px; line-height: 1; flex: none; }
+  .x:hover { background: var(--line); }
+  .dlg-body { padding: 16px 18px; overflow-y: auto; min-height: 0; }
+  .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); flex: none; }
+  dialog.sm { width: min(420px, calc(100vw - 24px)); }
+
+  .field { display: grid; gap: 6px; margin-bottom: 14px; }
+  .field > label, .field-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .field .opt { font-weight: 400; color: var(--muted); }
+  .input, select.input, textarea.input {
+    width: 100%; height: 42px; padding: 0 12px;
+    border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); outline: 0;
+  }
+  textarea.input { height: auto; min-height: 90px; padding: 10px 12px; resize: vertical; }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row > .field { min-width: 0; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .err { color: var(--bad); font-size: 14px; font-weight: 500; margin: 0; min-height: 0; }
+  .err:empty { display: none; }
+  .note { font-size: 13px; color: var(--ink-2); background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
+
+  .loc-row { display: flex; gap: 8px; }
+  .loc-row .input { flex: 1; min-width: 0; }
+  .geo-results { display: grid; gap: 4px; margin-top: 2px; }
+  .geo-results button { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 13px; }
+  .geo-results button:hover { border-color: var(--accent); }
+  .loc-status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .loc-status.set { color: var(--ok); font-weight: 600; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: var(--surface-2); border-radius: 10px; margin-bottom: 16px; }
+  .seg button { border: 0; background: none; height: 34px; border-radius: 8px; font-weight: 600; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  /* Ürituse vaade */
+  .ev-hero { display: flex; gap: 14px; align-items: flex-start; }
+  .ev-hero .date-tile { width: 58px; height: 62px; }
+  .ev-hero .date-tile b { font-size: 24px; }
+  .ev-cat { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
+  .ev-title { margin: 2px 0 0; font-size: 22px; line-height: 1.2; letter-spacing: -.015em; word-break: break-word; }
+  .facts { display: grid; gap: 10px; margin: 18px 0; }
+  .fact { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .fact svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--muted); }
+  .fact b { font-weight: 600; }
+  .fact .sub { color: var(--muted); }
+  .desc { white-space: pre-wrap; word-break: break-word; color: var(--ink-2); margin: 0 0 18px; }
+  .meter { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+  .meter i { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
+  .meter.full i { background: var(--bad); }
+  .ev-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .box h3 { margin: 0 0 12px; font-size: 15px; }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; }
+  .stepper button { width: 42px; height: 40px; border: 0; background: var(--surface-2); font-size: 18px; font-weight: 600; }
+  .stepper button:disabled { opacity: .4; }
+  .stepper output { min-width: 56px; text-align: center; font-weight: 700; }
+  .status-big { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+
+  /* Teade */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+    background: var(--ink); color: var(--surface);
+    padding: 11px 16px; border-radius: 12px; box-shadow: var(--shadow);
+    font-weight: 600; font-size: 14px; z-index: 3000; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; max-width: calc(100vw - 32px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.bad { background: var(--bad); color: #fff; }
+
+  .loading { padding: 40px; text-align: center; color: var(--muted); }
+
+  /* ---------- Mobiil ---------- */
+  @media (max-width: 760px) {
+    :root { --head: 56px; }
+    .top { padding: 0 12px; gap: 8px; }
+    .add-label { display: none; }
+    .layout { display: block; position: relative; }
+    .map-wrap { position: absolute; inset: 0; }
+    .side {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
+      border: 1px solid var(--line); border-bottom: 0; border-radius: 20px 20px 0 0;
+      box-shadow: 0 -8px 30px rgba(0,0,0,.15);
+      transition: height .25s ease;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .side.expanded { height: calc(100% - 12px); }
+    .side.collapsed { height: 112px; }
+    .sheet-handle {
+      display: flex; justify-content: center; flex: none;
+      width: 100%; padding: 8px 0 2px; border: 0; background: none;
+    }
+    .sheet-handle::before { content: ""; width: 40px; height: 5px; border-radius: 999px; background: var(--line-2); }
+    .tabs { padding-top: 2px; }
+    .tab { font-size: 13.5px; padding: 8px 8px 10px; }
+    .pick-bar { top: 10px; font-size: 13px; }
+    .fab-locate { top: 82px; }
+    .row { grid-template-columns: 1fr; gap: 0; }
+    dialog.dlg { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C10 2 5.5 6.6 5.5 12.4 5.5 20 16 30 16 30s10.5-10 10.5-17.6C26.5 6.6 22 2 16 2z" fill="var(--accent)"/><circle cx="16" cy="12.5" r="4.2" fill="var(--surface)"/></svg>
+    Event Finder
+  </div>
+  <button class="mode-chip" id="modeChip" hidden title="Andmed on ainult selles brauseris">Demo</button>
+  <div class="spacer"></div>
+  <button class="btn primary" id="btnAdd">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    <span class="add-label">Lisa üritus</span>
+  </button>
+  <button class="avatar" id="btnAcct" aria-label="Konto">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+  </button>
+  <div class="menu" id="acctMenu" hidden>
+    <div class="who"><b id="menuName"></b><span id="menuEmail"></span></div>
+    <button id="menuMine">Minu üritused</button>
+    <button id="menuReqs">Minu soovid</button>
+    <button id="menuOut">Logi välja</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side" id="side">
+    <button class="sheet-handle" id="sheetHandle" aria-label="Laienda nimekirja"></button>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="discover" aria-selected="true">Avasta</button>
+      <button class="tab" role="tab" data-tab="mine" aria-selected="false">Minu üritused<span class="badge" id="badgeMine" hidden></span></button>
+      <button class="tab" role="tab" data-tab="reqs" aria-selected="false">Minu soovid</button>
+    </div>
+    <div class="filters" id="filters">
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Otsi üritust, kohta või linna" autocomplete="off">
+      </label>
+      <div class="chips" id="whenChips"></div>
+      <div class="chips" id="catChips"></div>
+    </div>
+    <div class="list" id="list"><div class="loading">Laadin üritusi…</div></div>
+  </aside>
+
+  <div class="map-wrap" id="mapWrap">
+    <div id="map" aria-label="Eesti kaart üritustega"></div>
+    <button class="fab-locate" id="btnLocate" title="Minu asukoht" aria-label="Minu asukoht">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>
+    </button>
+    <div class="pick-bar" id="pickBar" hidden>
+      <span>📍 Klõpsa kaardil ürituse asukohale</span>
+      <button class="btn sm" id="pickCancel">Tühista</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ürituse vaade -->
+<dialog class="dlg" id="dlgEvent">
+  <div class="dlg-head">
+    <h2 id="evHeadTitle">Üritus</h2>
+    <button type="button" class="x" data-close aria-label="Sulge">×</button>
+  </div>
+  <div class="dlg-body" id="evBody"></div>
+</dialog>
+
+<!-- Ürituse lisamine / muutmine -->
+<dialog class="dlg" id="dlgForm">
+  <form id="evForm" novalidate>
+    <div class="dlg-head">
+      <h2 id="formTitle">Lisa üritus</h2>
+      <button type="button" class="x" data-close aria-label="Sulge">×</button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="fTitle">Nimi</label>
+        <input class="input" id="fTitle" maxlength="120" placeholder="nt Halloweeni pidu" required>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="fCat">Liik</label>
+          <select class="input" id="fCat"></select>
+        </div>
+        <div class="field">
+          <label for="fPrice">Hind <span class="opt">(valikuline)</span></label>
+          <input class="input" id="fPrice" maxlength="40" placeholder="nt 10 € või Tasuta">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="fStart">Algus</label>
+          <input class="input" id="fStart" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label for="fEnd">Lõpp <span class="opt">(valikuline)</span></label>
+          <input class="input" id="fEnd" type="datetime-local">
+        </div>
+      </div>
+      <div class="field">
+        <label for="fVenue">Koht</label>
+        <input class="input" id="fVenue" maxlength="120" placeholder="nt Telliskivi Loomelinnak, T3">
+      </div>
+      <div class="field">
+        <label for="fAddr">Asukoht kaardil</label>
+        <div class="loc-row">
+          <input class="input" id="fAddr" maxlength="200" placeholder="Otsi aadressi, nt Telliskivi 60a">
+          <button type="button" class="btn" id="btnGeo">Otsi</button>
+        </div>
+        <div class="geo-results" id="geoResults"></div>
+        <div class="loc-row" style="align-items:center;justify-content:space-between">
+          <span class="loc-status" id="locStatus">Asukoht valimata</span>
+          <button type="button" class="btn sm" id="btnPick">📍 Vali kaardilt</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="fCap">Max inimesi <span class="opt">(valikuline)</span></label>
+        <input class="input num" id="fCap" type="number" min="1" max="100000" inputmode="numeric" placeholder="Piiranguta">
+        <span class="hint">Kui kohad on täis, ei saa rohkem soove kinnitada.</span>
+      </div>
+      <div class="field">
+        <label for="fDesc">Kirjeldus <span class="opt">(valikuline)</span></label>
+        <textarea class="input" id="fDesc" maxlength="2000" placeholder="Mis toimub, dress code, mida kaasa võtta…"></textarea>
+      </div>
+      <p class="err" id="formErr"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn ghost" data-close>Tühista</button>
+      <button type="submit" class="btn primary" id="formSubmit">Avalda üritus</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sisselogimine -->
+<dialog class="dlg sm" id="dlgAuth">
+  <form id="authForm" novalidate>
+    <div class="dlg-head">
+      <h2 id="authTitle">Logi sisse</h2>
+      <button type="button" class="x" data-close aria-label="Sulge">×</button>
+    </div>
+    <div class="dlg-body">
+      <p class="note" id="authNote" hidden></p>
+      <div class="seg" id="authSeg">
+        <button type="button" data-mode="in" aria-pressed="true">Logi sisse</button>
+        <button type="button" data-mode="up" aria-pressed="false">Loo konto</button>
+      </div>
+      <div class="field" id="aNameField">
+        <label for="aName">Nimi</label>
+        <input class="input" id="aName" maxlength="60" autocomplete="name" placeholder="Nimi, mida teised näevad">
+      </div>
+      <div class="field" id="aEmailField">
+        <label for="aEmail">E-post</label>
+        <input class="input" id="aEmail" type="email" autocomplete="email">
+      </div>
+      <div class="field" id="aPassField">
+        <label for="aPass">Parool</label>
+        <input class="input" id="aPass" type="password" autocomplete="current-password" minlength="6">
+      </div>
+      <p class="err" id="authErr"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="submit" class="btn primary block" id="authSubmit">Logi sisse</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Abifunktsioonid ----------
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  const CATS = {
+    pidu:     { label: "Pidu",        emoji: "🎉", color: "#DB2777" },
+    kontsert: { label: "Kontsert",    emoji: "🎵", color: "#7C3AED" },
+    sport:    { label: "Sport",       emoji: "⚽", color: "#059669" },
+    kultuur:  { label: "Kultuur",     emoji: "🎭", color: "#2563EB" },
+    toit:     { label: "Toit ja jook", emoji: "🍷", color: "#D97706" },
+    muu:      { label: "Muu",         emoji: "✨", color: "#64748B" }
+  };
+  const cat = k => CATS[k] || CATS.muu;
+  const catStyle = k => `--c:${cat(k).color};--c-soft:${cat(k).color}22`;
+
+  const TZ = "Europe/Tallinn";
+  const fDay = new Intl.DateTimeFormat("et-EE", { day: "numeric", timeZone: TZ });
+  const fMon = new Intl.DateTimeFormat("et-EE", { month: "short", timeZone: TZ });
+  const fTime = new Intl.DateTimeFormat("et-EE", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  const fWd = new Intl.DateTimeFormat("et-EE", { weekday: "short", timeZone: TZ });
+  const fLong = new Intl.DateTimeFormat("et-EE", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
+  const fShort = new Intl.DateTimeFormat("et-EE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  const fKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+  const fDow = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: TZ });
+  const dayKey = d => fKey.format(d);
+  const mon = d => fMon.format(d).replace(".", "");
+  const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const endOf = e => e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 6 * 3600e3);
+  const isOver = e => endOf(e) < new Date();
+  function relDay(d) {
+    const k = dayKey(d), now = new Date();
+    if (k === dayKey(now)) return "Täna";
+    if (k === dayKey(new Date(now.getTime() + 864e5))) return "Homme";
+    return cap1(fWd.format(d));
+  }
+  const shortWhen = e => { const d = new Date(e.starts_at); return `${relDay(d)} ${fTime.format(d)}`; };
+  function longWhen(e) {
+    const s = new Date(e.starts_at);
+    let t = `${cap1(fLong.format(s))}, ${fTime.format(s)}`;
+    if (e.ends_at) {
+      const en = new Date(e.ends_at);
+      t += dayKey(en) === dayKey(s) ? `–${fTime.format(en)}` : ` – ${fShort.format(en)}`;
+    }
+    return t;
+  }
+  const toLocalInput = iso => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const people = n => `${n} ${n === 1 ? "inimene" : "inimest"}`;
+
+  let toastTimer;
+  function toast(msg, bad) {
+    const t = $("#toast");
+    t.textContent = msg; t.classList.toggle("bad", !!bad); t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
+  }
+
+  function friendly(m) {
+    const s = String(m || "").toLowerCase();
+    if (s.includes("invalid login")) return "Vale e-post või parool.";
+    if (s.includes("already registered") || s.includes("already been registered")) return "Selle e-postiga konto on juba olemas. Logi sisse.";
+    if (s.includes("email not confirmed")) return "Kinnita kõigepealt oma e-post (vaata postkasti).";
+    if (s.includes("password") && s.includes("6")) return "Parool peab olema vähemalt 6 tähemärki.";
+    if (s.includes("valid email") || s.includes("invalid format")) return "Kontrolli e-posti aadressi.";
+    if (s.includes("duplicate key") || s.includes("requests_event_id_user_id")) return "Oled sellele üritusele juba soovi saatnud.";
+    if (s.includes("row-level security") || s.includes("permission denied")) return "Sul pole selleks õigust.";
+    if (s.includes("failed to fetch") || s.includes("networkerror")) return "Serveriga ei saanud ühendust.";
+    if (s.includes("rate limit")) return "Liiga palju katseid. Proovi mõne minuti pärast uuesti.";
+    return m;
+  }
+
+  // ---------- Andmed: demo (ainult selles brauseris) ----------
+  function DemoBackend() {
+    const KEY = "eventfinder_demo_v1";
+    let db = store.get(KEY, null);
+    if (!db || db.v !== 1) db = seed();
+    const save = () => store.set(KEY, db);
+    const me = () => db.users.find(u => u.id === db.me) || null;
+    const evById = id => db.events.find(e => e.id === id);
+    const fail = m => { throw new Error(m); };
+
+    function seed() {
+      const now = new Date();
+      const at = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+      const plus = (iso, h) => new Date(new Date(iso).getTime() + h * 3600e3).toISOString();
+      const until = dow => ((dow - now.getDay() + 7) % 7) || 7;
+      const users = [{ id: "u-mari", name: "Mari" }, { id: "u-karl", name: "Karl" }, { id: "u-liis", name: "Liis" }];
+      const nye = new Date(now.getFullYear(), 11, 31, 21);
+      const nyeIso = nye > now ? nye.toISOString() : at(20, 21);
+      const E = (id, owner, o) => ({ id, owner_id: owner, owner_name: users.find(u => u.id === owner).name, created_at: now.toISOString(), description: "", ends_at: null, capacity: null, price: "", ...o });
+      const s1 = at(until(5), 22), s3 = at(until(6), 23);
+      const events = [
+        E("e1", "u-mari", { title: "Talvine katusepidu T3-s", category: "pidu", venue: "Telliskivi Loomelinnak, T3", address: "Telliskivi 60a, Tallinn", lat: 59.4401, lng: 24.7284, starts_at: s1, ends_at: plus(s1, 6), capacity: 80, price: "10 €", description: "DJ-d kahel korrusel, glögi ja soe tuba. Tule koos sõpradega!" }),
+        E("e2", "u-karl", { title: "Aastavahetuse pidu T1 hoovis", category: "pidu", venue: "Telliskivi Loomelinnak, T1", address: "Telliskivi 60a, Tallinn", lat: 59.4395, lng: 24.7302, starts_at: nyeIso, ends_at: plus(nyeIso, 7), capacity: 150, price: "15 €", description: "Ilutulestik, live-bänd ja südaööl šampus. Riietus: midagi sädelevat." }),
+        E("e3", "u-liis", { title: "Elektroonilise muusika öö", category: "kontsert", venue: "Kultuurikatel", address: "Põhja pst 27a, Tallinn", lat: 59.4437, lng: 24.7538, starts_at: s3, ends_at: plus(s3, 5), capacity: 300, price: "20 €" }),
+        E("e4", "u-karl", { title: "Tudengite glögiõhtu", category: "toit", venue: "Raekoja plats", address: "Raekoja plats, Tartu", lat: 58.3803, lng: 26.7224, starts_at: at(2, 18), ends_at: at(2, 22), capacity: 40, price: "Tasuta", description: "Võta oma kruus kaasa! Glögi ja piparkoogid on meie poolt." }),
+        E("e5", "u-mari", { title: "Talveujumine ja rannasaun", category: "sport", venue: "Pärnu rand", address: "Ranna pst, Pärnu", lat: 58.3741, lng: 24.4979, starts_at: at(until(0), 11), ends_at: at(until(0), 14), capacity: 20, price: "5 €" }),
+        E("e6", "u-liis", { title: "Akustiline õhtu Aidas", category: "kontsert", venue: "Pärimusmuusika Ait", address: "Tasuja pst 6, Viljandi", lat: 58.3626, lng: 25.5960, starts_at: at(5, 19), ends_at: at(5, 22), capacity: 60, price: "12 €" }),
+        E("e7", "u-karl", { title: "Lauamängude õhtu", category: "muu", venue: "Kalamaja, korteripidu", address: "Kalamaja, Tallinn", lat: 59.4448, lng: 24.7380, starts_at: at(1, 18), ends_at: at(1, 23), capacity: 12, price: "Tasuta", description: "Catan, Codenames ja palju muud. Snäkid on olemas, joogid võta ise kaasa." }),
+        E("e8", "u-mari", { title: "Jõuluturu ühine külastus", category: "kultuur", venue: "Tallinna Raekoja plats", address: "Raekoja plats, Tallinn", lat: 59.4372, lng: 24.7453, starts_at: at(3, 17), ends_at: at(3, 20), price: "Tasuta" }),
+        E("e9", "u-liis", { title: "Õhtune ekskursioon lossis", category: "kultuur", venue: "Kuressaare piiskopilinnus", address: "Lossihoov 1, Kuressaare", lat: 58.2483, lng: 22.4789, starts_at: at(6, 18), ends_at: at(6, 20), capacity: 25, price: "8 €" }),
+        E("e10", "u-karl", { title: "Fotomatk Narva jõe ääres", category: "sport", venue: "Narva promenaad", address: "Narva", lat: 59.3770, lng: 28.2010, starts_at: at(4, 10), ends_at: at(4, 14), capacity: 15, price: "Tasuta" })
+      ];
+      const R = (id, ev, u, n, status, message = "") => ({ id, event_id: ev, user_id: u, user_name: users.find(x => x.id === u).name, party_size: n, status, message, contact: "", created_at: now.toISOString() });
+      const requests = [
+        R("r1", "e1", "u-karl", 3, "approved", "Tuleme kolmekesi!"),
+        R("r2", "e1", "u-liis", 2, "pending", "Kas saab ka sõbraga?"),
+        R("r3", "e3", "u-mari", 4, "approved"),
+        R("r4", "e2", "u-mari", 2, "approved"),
+        R("r5", "e2", "u-liis", 5, "pending", "Meie tantsutrupp tahaks tulla 🙂"),
+        R("r6", "e7", "u-mari", 1, "approved"),
+        R("r7", "e4", "u-liis", 3, "approved")
+      ];
+      return { v: 1, me: null, users, events, requests };
+    }
+
+    const counts = id => {
+      const rs = db.requests.filter(r => r.event_id === id);
+      return { approved: rs.filter(r => r.status === "approved").reduce((a, r) => a + r.party_size, 0), pending: rs.filter(r => r.status === "pending").length };
+    };
+
+    return {
+      mode: "demo",
+      async init() {},
+      user: me,
+      async signIn({ name }) {
+        name = (name || "").trim();
+        if (!name) fail("Sisesta oma nimi.");
+        let u = db.users.find(x => x.name.toLowerCase() === name.toLowerCase());
+        if (!u) { u = { id: uid(), name }; db.users.push(u); }
+        db.me = u.id; save(); return u;
+      },
+      async signUp(o) { return this.signIn(o); },
+      async signOut() { db.me = null; save(); },
+      async listEvents() { return db.events.map(e => ({ ...e, ...counts(e.id) })); },
+      async listRequests() {
+        const u = me(); if (!u) return [];
+        return db.requests
+          .filter(r => r.user_id === u.id || evById(r.event_id)?.owner_id === u.id)
+          .map(r => ({ ...r, event: evById(r.event_id) || null }));
+      },
+      async createEvent(ev) {
+        const u = me(); if (!u) fail("Logi sisse.");
+        const e = { ...ev, id: uid(), owner_id: u.id, owner_name: u.name, created_at: new Date().toISOString() };
+        db.events.push(e); save(); return e;
+      },
+      async updateEvent(id, ev) {
+        const e = evById(id); if (!e || e.owner_id !== db.me) fail("Sul pole selleks õigust.");
+        Object.assign(e, ev); save(); return e;
+      },
+      async deleteEvent(id) {
+        const e = evById(id); if (!e || e.owner_id !== db.me) fail("Sul pole selleks õigust.");
+        db.events = db.events.filter(x => x.id !== id);
+        db.requests = db.requests.filter(r => r.event_id !== id); save();
+      },
+      async sendRequest(eventId, r) {
+        const u = me(); if (!u) fail("Logi sisse.");
+        const e = evById(eventId); if (!e) fail("Üritust ei leitud.");
+        if (e.owner_id === u.id) fail("See on sinu enda üritus.");
+        if (db.requests.some(x => x.event_id === eventId && x.user_id === u.id)) fail("Oled sellele üritusele juba soovi saatnud.");
+        db.requests.push({ id: uid(), event_id: eventId, user_id: u.id, user_name: u.name, status: "pending", created_at: new Date().toISOString(), ...r });
+        save();
+      },
+      async cancelRequest(id) {
+        const r = db.requests.find(x => x.id === id);
+        if (!r || r.user_id !== db.me) fail("Sul pole selleks õigust.");
+        db.requests = db.requests.filter(x => x.id !== id); save();
+      },
+      async setRequestStatus(id, status) {
+        const r = db.requests.find(x => x.id === id); const e = r && evById(r.event_id);
+        if (!e || e.owner_id !== db.me) fail("Sul pole selleks õigust.");
+        if (status === "approved" && r.status !== "approved" && e.capacity) {
+          const free = e.capacity - counts(e.id).approved;
+          if (r.party_size > free) fail(`Üritusel pole piisavalt vabu kohti (vaba ${Math.max(free, 0)} kohta).`);
+        }
+        r.status = status; save();
+      }
+    };
+  }
+
+  // ---------- Andmed: Supabase (kõik näevad samu üritusi) ----------
+  function CloudBackend(cfg) {
+    const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: "eventfinder_auth" }
+    });
+    let current = null;
+    const toUser = u => u ? { id: u.id, email: u.email, name: (u.user_metadata && u.user_metadata.name) || (u.email || "").split("@")[0] } : null;
+    const chk = ({ data, error }) => { if (error) throw new Error(friendly(error.message)); return data; };
+
+    return {
+      mode: "cloud",
+      async init(onChange) {
+        const { data } = await sb.auth.getSession();
+        current = toUser(data.session && data.session.user);
+        sb.auth.onAuthStateChange((_ev, s) => {
+          const n = toUser(s && s.user);
+          const changed = (n && n.id) !== (current && current.id);
+          current = n;
+          if (changed) onChange();
+        });
+      },
+      user: () => current,
+      async signUp({ name, email, password }) {
+        name = (name || "").trim();
+        if (!name) throw new Error("Sisesta oma nimi.");
+        const r = chk(await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.origin + location.pathname } }));
+        if (!r.session) return { needsConfirm: true };
+        current = toUser(r.user); return current;
+      },
+      async signIn({ email, password }) {
+        const r = chk(await sb.auth.signInWithPassword({ email, password }));
+        current = toUser(r.user); return current;
+      },
+      async signOut() { await sb.auth.signOut(); current = null; },
+      async listEvents() {
+        const nowIso = new Date().toISOString(), since = new Date(Date.now() - 864e5).toISOString();
+        const [ev, cnt] = await Promise.all([
+          sb.from("events").select("*").or(`ends_at.gte.${nowIso},starts_at.gte.${since}`).order("starts_at").limit(2000),
+          sb.rpc("event_counts")
+        ]);
+        const events = chk(ev) || [];
+        const m = new Map((chk(cnt) || []).map(c => [c.event_id, c]));
+        return events.map(e => ({ ...e, approved: m.get(e.id)?.approved || 0, pending: m.get(e.id)?.pending || 0 }));
+      },
+      async listRequests() {
+        if (!current) return [];
+        return chk(await sb.from("requests").select("*, event:events(*)").order("created_at", { ascending: false })) || [];
+      },
+      async createEvent(ev) {
+        if (!current) throw new Error("Logi sisse.");
+        return chk(await sb.from("events").insert({ ...ev, owner_id: current.id, owner_name: current.name }).select().single());
+      },
+      async updateEvent(id, ev) { return chk(await sb.from("events").update(ev).eq("id", id).select().single()); },
+      async deleteEvent(id) { chk(await sb.from("events").delete().eq("id", id)); },
+      async sendRequest(eventId, r) {
+        if (!current) throw new Error("Logi sisse.");
+        chk(await sb.from("requests").insert({ event_id: eventId, user_id: current.id, user_name: current.name, ...r }));
+      },
+      async cancelRequest(id) { chk(await sb.from("requests").delete().eq("id", id)); },
+      async setRequestStatus(id, status) {
+        const rows = chk(await sb.from("requests").update({ status }).eq("id", id).select("id"));
+        if (!rows || !rows.length) throw new Error("Sul pole selleks õigust.");
+      }
+    };
+  }
+
+  // ---------- Olek ----------
+  const S = {
+    events: [], requests: [], tab: "discover",
+    when: store.get("ef_when", "all"), cat: "all", q: "",
+    editingId: null, draft: null, picking: false, afterAuth: null, openId: null
+  };
+  let api;
+
+  const me = () => api && api.user();
+  const myReqFor = id => { const u = me(); return u ? S.requests.find(r => r.event_id === id && r.user_id === u.id) : null; };
+  const incoming = () => { const u = me(); return u ? S.requests.filter(r => r.user_id !== u.id) : []; };
+
+  // ---------- Kaart ----------
+  const EST = L.latLngBounds([57.45, 21.65], [59.75, 28.25]);
+  const map = L.map("map", {
+    zoomControl: false, minZoom: 6, maxZoom: 19,
+    maxBounds: EST.pad(0.6), maxBoundsViscosity: 0.8, worldCopyJump: false
+  });
+  L.control.zoom({ position: "topright" }).addTo(map);
+  const savedView = store.get("ef_view", null);
+  if (savedView && savedView.z) map.setView([savedView.lat, savedView.lng], savedView.z);
+  else map.fitBounds(EST, { padding: [10, 10] });
+  map.on("moveend", () => { const c = map.getCenter(); store.set("ef_view", { lat: c.lat, lng: c.lng, z: map.getZoom() }); });
+
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  let tiles;
+  function setTiles() {
+    if (tiles) map.removeLayer(tiles);
+    tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark.matches ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`, {
+      subdomains: "abcd", maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    }).addTo(map);
+  }
+  setTiles();
+  dark.addEventListener("change", setTiles);
+
+  const cluster = L.markerClusterGroup({
+    showCoverageOnHover: false, maxClusterRadius: 44, spiderfyOnMaxZoom: true,
+    iconCreateFunction: c => L.divIcon({ html: `<div class="cluster">${c.getChildCount()}</div>`, className: "", iconSize: [42, 42] })
+  }).addTo(map);
+  const pinIcon = (k, extra = "") => L.divIcon({
+    className: "pin-wrap " + extra,
+    html: `<div class="pin" style="--c:${cat(k).color}"><span>${cat(k).emoji}</span></div>`,
+    iconSize: [36, 46], iconAnchor: [18, 44], tooltipAnchor: [0, -40]
+  });
+  const markers = new Map();
+  let draftMarker = null;
+
+  function renderMarkers(list) {
+    cluster.clearLayers(); markers.clear();
+    list.forEach(e => {
+      const m = L.marker([e.lat, e.lng], { icon: pinIcon(e.category), title: e.title, riseOnHover: true });
+      m.bindTooltip(`${esc(e.title)}<br><span style="font-weight:500;opacity:.7">${esc(shortWhen(e))}</span>`, { className: "tip", direction: "top" });
+      m.on("click", () => openEvent(e.id));
+      markers.set(e.id, m);
+      cluster.addLayer(m);
+    });
+  }
+
+  $("#btnLocate").addEventListener("click", () => {
+    if (!navigator.geolocation) return toast("Asukoht pole saadaval.", true);
+    navigator.geolocation.getCurrentPosition(
+      p => map.flyTo([p.coords.latitude, p.coords.longitude], 13),
+      () => toast("Asukohta ei saanud kätte.", true),
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  });
+
+  // ---------- Filtrid ----------
+  const WHEN = [["all", "Kõik"], ["today", "Täna"], ["week", "7 päeva"], ["weekend", "Nädalavahetus"]];
+  $("#whenChips").innerHTML = WHEN.map(([k, l]) => `<button class="chip" data-when="${k}" aria-pressed="${S.when === k}">${l}</button>`).join("");
+  $("#catChips").innerHTML = `<button class="chip" data-cat="all" aria-pressed="true">Kõik liigid</button>` +
+    Object.entries(CATS).map(([k, c]) => `<button class="chip" data-cat="${k}" aria-pressed="false">${c.emoji} ${c.label}</button>`).join("");
+  $("#whenChips").addEventListener("click", e => {
+    const b = e.target.closest("[data-when]"); if (!b) return;
+    S.when = b.dataset.when; store.set("ef_when", S.when);
+    $$("#whenChips .chip").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+  });
+  $("#catChips").addEventListener("click", e => {
+    const b = e.target.closest("[data-cat]"); if (!b) return;
+    S.cat = b.dataset.cat;
+    $$("#catChips .chip").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+  });
+  $("#q").addEventListener("input", e => { S.q = e.target.value.trim().toLowerCase(); render(); });
+
+  function matchWhen(e) {
+    if (S.when === "all") return true;
+    const s = new Date(e.starts_at), now = new Date();
+    if (S.when === "today") return dayKey(s) === dayKey(now) || (s <= now && endOf(e) > now);
+    const days = (s - now) / 864e5;
+    if (S.when === "week") return days < 7;
+    if (S.when === "weekend") return days < 7 && ["Fri", "Sat", "Sun"].includes(fDow.format(s)) && !(fDow.format(s) === "Fri" && Number(fTime.format(s).slice(0, 2)) < 16);
+    return true;
+  }
+  function visibleEvents() {
+    return S.events
+      .filter(e => !isOver(e))
+      .filter(e => S.cat === "all" || e.category === S.cat)
+      .filter(matchWhen)
+      .filter(e => !S.q || [e.title, e.venue, e.address, e.description, e.owner_name].some(v => (v || "").toLowerCase().includes(S.q)))
+      .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  }
+
+  // ---------- Nimekiri ----------
+  const dateTile = e => { const d = new Date(e.starts_at); return `<div class="date-tile" style="${catStyle(e.category)}"><b>${fDay.format(d)}</b><span>${esc(mon(d))}</span></div>`; };
+  function spotsPill(e) {
+    if (e.capacity) {
+      const free = e.capacity - (e.approved || 0);
+      if (free <= 0) return `<span class="pill bad">Täis</span>`;
+      return `<span class="pill ${free <= Math.max(3, e.capacity * 0.1) ? "warn" : ""}">${free} vaba kohta</span>`;
+    }
+    return e.approved ? `<span class="pill">${e.approved} tulemas</span>` : "";
+  }
+  function statusPill(st) {
+    return { pending: `<span class="pill warn">Ootab kinnitust</span>`, approved: `<span class="pill ok">✓ Kinnitatud</span>`, declined: `<span class="pill bad">Tagasi lükatud</span>` }[st] || "";
+  }
+  function eventCard(e) {
+    const mine = me() && e.owner_id === me().id;
+    const r = myReqFor(e.id);
+    return `<button class="card" data-open="${esc(e.id)}">
+      ${dateTile(e)}
+      <div class="card-body">
+        <div class="card-title">${esc(e.title)}</div>
+        <div class="card-meta">${cat(e.category).emoji} ${esc(shortWhen(e))}${e.venue ? " · " + esc(e.venue) : ""}</div>
+        <div class="card-foot">${mine ? `<span class="pill acc">Sinu üritus</span>` : ""}${r ? statusPill(r.status) : ""}${spotsPill(e)}${e.price ? `<span class="pill">${esc(e.price)}</span>` : ""}</div>
+      </div>
+    </button>`;
+  }
+
+  function render() {
+    const list = $("#list");
+    $("#filters").hidden = S.tab !== "discover";
+    const vis = visibleEvents();
+    renderMarkers(S.tab === "discover" ? vis : S.events.filter(e => !isOver(e)));
+
+    const pend = incoming().filter(r => r.status === "pending").length;
+    $("#badgeMine").hidden = !pend; $("#badgeMine").textContent = pend;
+
+    if (S.tab === "discover") {
+      if (!vis.length) {
+        list.innerHTML = `<div class="empty"><b>Üritusi ei leitud</b>${S.events.length ? "Proovi muuta filtreid." : "Ole esimene ja lisa üritus kaardile!"}<br><button class="btn primary" data-act="add">Lisa üritus</button></div>`;
+        return;
+      }
+      list.innerHTML = `<div class="list-head"><span>${vis.length} ${vis.length === 1 ? "üritus" : "üritust"}</span><span>Kuupäeva järgi</span></div>` + vis.map(eventCard).join("");
+      return;
+    }
+
+    if (!me()) {
+      list.innerHTML = `<div class="empty"><b>Logi sisse</b>${S.tab === "mine" ? "Siin näed oma üritusi ja kinnitad, kes tulla saavad." : "Siin näed, kuhu oled soovi saatnud ja kas sind kinnitati."}<br><button class="btn primary" data-act="login">Logi sisse</button></div>`;
+      return;
+    }
+
+    if (S.tab === "mine") {
+      const mine = S.events.filter(e => e.owner_id === me().id).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+      if (!mine.length) {
+        list.innerHTML = `<div class="empty"><b>Sul pole veel üritusi</b>Lisa pidu kaardile ja teised saavad küsida, kas nad võivad tulla.<br><button class="btn primary" data-act="add">Lisa üritus</button></div>`;
+        return;
+      }
+      list.innerHTML = mine.map(e => {
+        const rs = S.requests.filter(r => r.event_id === e.id && r.user_id !== me().id);
+        const p = rs.filter(r => r.status === "pending"), a = rs.filter(r => r.status === "approved"), d = rs.filter(r => r.status === "declined");
+        const sec = (label, arr) => arr.length ? `<div class="sub-label">${label}</div>` + arr.map(reqRow).join("") : "";
+        return `<div class="group">
+          <button class="group-head" data-open="${esc(e.id)}">${dateTile(e)}<div class="card-body">
+            <div class="card-title">${esc(e.title)}</div>
+            <div class="card-meta">${esc(shortWhen(e))} · ${e.approved || 0}${e.capacity ? " / " + e.capacity : ""} kinnitatud</div>
+          </div></button>
+          ${rs.length ? sec(`Ootel (${p.length})`, p) + sec("Kinnitatud", a) + sec("Tagasi lükatud", d) : `<div class="req-none">Soove veel pole.</div>`}
+        </div>`;
+      }).join("");
+      return;
+    }
+
+    if (S.tab === "reqs") {
+      const mine = S.requests.filter(r => r.user_id === me().id && r.event);
+      if (!mine.length) {
+        list.innerHTML = `<div class="empty"><b>Soove pole veel saadetud</b>Vali kaardilt üritus ja küsi, kas saad tulla.<br><button class="btn" data-act="discover">Avasta üritusi</button></div>`;
+        return;
+      }
+      list.innerHTML = mine.sort((a, b) => new Date(a.event.starts_at) - new Date(b.event.starts_at)).map(r => `
+        <button class="card" data-open="${esc(r.event_id)}">
+          ${dateTile(r.event)}
+          <div class="card-body">
+            <div class="card-title">${esc(r.event.title)}</div>
+            <div class="card-meta">${esc(shortWhen(r.event))}${r.event.venue ? " · " + esc(r.event.venue) : ""}</div>
+            <div class="card-foot">${statusPill(r.status)}<span class="pill">${people(r.party_size)}</span>${isOver(r.event) ? `<span class="pill">Möödunud</span>` : ""}</div>
+          </div>
+        </button>`).join("");
+    }
+  }
+
+  function reqRow(r) {
+    return `<div class="req">
+      <div class="req-top"><span class="req-name">${esc(r.user_name)}</span><span class="pill">${people(r.party_size)}</span></div>
+      ${r.message ? `<div class="req-msg">${esc(r.message)}</div>` : ""}
+      ${r.contact ? `<div class="req-contact">Kontakt: ${esc(r.contact)}</div>` : ""}
+      <div class="req-actions">
+        ${r.status !== "approved" ? `<button class="btn sm ok" data-status="approved" data-req="${esc(r.id)}">✓ Kinnita</button>` : ""}
+        ${r.status !== "declined" ? `<button class="btn sm bad" data-status="declined" data-req="${esc(r.id)}">✕ ${r.status === "approved" ? "Tühista kinnitus" : "Keeldu"}</button>` : ""}
+      </div>
+    </div>`;
+  }
+
+  // Klikid nimekirjas
+  $("#list").addEventListener("click", async e => {
+    const st = e.target.closest("[data-status]");
+    if (st) { e.stopPropagation(); return setStatus(st.dataset.req, st.dataset.status, st); }
+    const o = e.target.closest("[data-open]");
+    if (o) { focusEvent(o.dataset.open); return openEvent(o.dataset.open); }
+    const a = e.target.closest("[data-act]");
+    if (a) {
+      if (a.dataset.act === "add") startAdd();
+      if (a.dataset.act === "login") openAuth();
+      if (a.dataset.act === "discover") setTab("discover");
+    }
+  });
+  $("#list").addEventListener("mouseover", e => {
+    const o = e.target.closest(".card[data-open]");
+    $$(".pin-wrap.hl").forEach(x => x.classList.remove("hl"));
+    const m = o && markers.get(o.dataset.open);
+    if (m && m._icon) m._icon.classList.add("hl");
+  });
+
+  function focusEvent(id) {
+    const e = S.events.find(x => x.id === id); if (!e) return;
+    const m = markers.get(id);
+    if (m) cluster.zoomToShowLayer(m, () => {});
+    else map.flyTo([e.lat, e.lng], Math.max(map.getZoom(), 14));
+  }
+
+  async function setStatus(id, status, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      await api.setRequestStatus(id, status);
+      toast(status === "approved" ? "Soov kinnitatud ✓" : "Soov tagasi lükatud");
+      await refresh();
+      if (S.openId) openEvent(S.openId, true);
+    } catch (err) { toast(friendly(err.message), true); if (btn) btn.disabled = false; }
+  }
+
+  // ---------- Vahelehed ja mobiili leht ----------
+  function setTab(t) {
+    S.tab = t;
+    $$(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+    $("#list").scrollTop = 0;
+    render();
+  }
+  $$(".tab").forEach(b => b.addEventListener("click", () => { setTab(b.dataset.tab); if ($("#side").classList.contains("collapsed")) setSheet(""); }));
+  function setSheet(state) {
+    const s = $("#side"); s.classList.remove("expanded", "collapsed"); if (state) s.classList.add(state);
+    setTimeout(() => map.invalidateSize(), 300);
+  }
+  $("#sheetHandle").addEventListener("click", () => {
+    const s = $("#side");
+    setSheet(s.classList.contains("expanded") ? "collapsed" : s.classList.contains("collapsed") ? "" : "expanded");
+  });
+  const isMobile = () => matchMedia("(max-width: 760px)").matches;
+
+  // ---------- Dialoogid ----------
+  document.addEventListener("click", e => { const c = e.target.closest("[data-close]"); if (c) c.closest("dialog").close(); });
+  $$("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
+  $("#dlgEvent").addEventListener("close", () => { S.openId = null; if (location.hash.startsWith("#e=")) history.replaceState(null, "", location.pathname + location.search); });
+
+  const ICON = {
+    clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>`,
+    user: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`,
+    people: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3 2.2 3.5 5"/></svg>`,
+    ticket: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg>`
+  };
+
+  function openEvent(id, keepScroll) {
+    const e = S.events.find(x => x.id === id) || (S.requests.find(r => r.event_id === id) || {}).event;
+    if (!e) return toast("Üritust ei leitud – see võib olla kustutatud.", true);
+    S.openId = id;
+    const dlg = $("#dlgEvent"), body = $("#evBody");
+    const scroll = body.scrollTop;
+    const u = me(), mine = u && e.owner_id === u.id, r = myReqFor(e.id);
+    const approved = e.approved || 0, free = e.capacity ? e.capacity - approved : null;
+    const over = isOver(e);
+    $("#evHeadTitle").textContent = cat(e.category).emoji + " " + cat(e.category).label;
+    if (history.replaceState) history.replaceState(null, "", "#e=" + encodeURIComponent(e.id));
+
+    let action = "";
+    if (over) {
+      action = `<div class="box"><div class="status-big">See üritus on möödunud.</div></div>`;
+    } else if (mine) {
+      const rs = S.requests.filter(x => x.event_id === e.id && x.user_id !== u.id);
+      const p = rs.filter(x => x.status === "pending"), a = rs.filter(x => x.status === "approved");
+      action = `<div class="box" style="padding:0;overflow:hidden">
+        <h3 style="padding:14px 14px 0">Soovid${p.length ? ` <span class="badge">${p.length}</span>` : ""}</h3>
+        ${rs.length ? (p.length ? `<div class="sub-label" style="border:0">Ootel</div>` + p.map(reqRow).join("") : "") + (a.length ? `<div class="sub-label">Kinnitatud</div>` + a.map(reqRow).join("") : "") +
+          (rs.length - p.length - a.length ? `<div class="req-none">${rs.length - p.length - a.length} tagasi lükatud – vaata „Minu üritused“.</div>` : "")
+          : `<div class="req-none" style="border:0;padding-top:4px">Soove veel pole. Jaga linki sõpradega!</div>`}
+      </div>`;
+    } else if (!u) {
+      action = `<div class="box"><h3>Tahad tulla?</h3><p class="hint" style="margin:0 0 12px">Logi sisse, et küsida korraldajalt kohta endale ja sõpradele.</p><button class="btn primary block" data-act="login-req">Logi sisse ja küsi kohta</button></div>`;
+    } else if (r) {
+      const msg = { pending: "Korraldaja pole veel vastanud.", approved: "Sind ootatakse! 🎉", declined: "Korraldaja lükkas soovi tagasi." }[r.status];
+      action = `<div class="box">
+        <h3>Sinu soov</h3>
+        <div class="status-big">${statusPill(r.status)} <span>${people(r.party_size)}</span></div>
+        <p class="hint" style="margin:8px 0 12px">${msg}</p>
+        ${r.status !== "declined" ? `<button class="btn bad block" data-act="cancel-req" data-req="${esc(r.id)}">${r.status === "approved" ? "Ma ei saa tulla" : "Tühista soov"}</button>` : ""}
+      </div>`;
+    } else if (free !== null && free <= 0) {
+      action = `<div class="box"><div class="status-big">Kõik kohad on täis.</div></div>`;
+    } else {
+      const max = Math.min(20, free ?? 20);
+      action = `<form class="box" id="reqForm">
+        <h3>Küsi kohta</h3>
+        <div class="field">
+          <span class="field-label">Mitu inimest tuleb (koos sinuga)?</span>
+          <div><span class="stepper"><button type="button" data-step="-1" aria-label="Vähem">−</button><output id="rqN" class="num">1</output><button type="button" data-step="1" aria-label="Rohkem">+</button></span>
+          ${free !== null ? `<span class="hint" style="margin-left:8px">vaba ${free}</span>` : ""}</div>
+        </div>
+        <div class="field">
+          <label for="rqMsg">Sõnum korraldajale <span class="opt">(valikuline)</span></label>
+          <textarea class="input" id="rqMsg" maxlength="500" style="min-height:70px" placeholder="nt Tuleme kolmekesi, oleme Mari sõbrad"></textarea>
+        </div>
+        <div class="field">
+          <label for="rqContact">Kontakt <span class="opt">(valikuline, näeb ainult korraldaja)</span></label>
+          <input class="input" id="rqContact" maxlength="120" placeholder="nt @instagram või telefon">
+        </div>
+        <p class="err" id="rqErr"></p>
+        <button class="btn primary block" type="submit">Saada soov</button>
+      </form>`;
+      setTimeout(() => {
+        const f = $("#reqForm"); if (!f) return;
+        let n = 1;
+        const upd = () => { $("#rqN").textContent = n; f.querySelector('[data-step="-1"]').disabled = n <= 1; f.querySelector('[data-step="1"]').disabled = n >= max; };
+        upd();
+        f.addEventListener("click", ev => { const b = ev.target.closest("[data-step]"); if (b) { n = Math.min(max, Math.max(1, n + Number(b.dataset.step))); upd(); } });
+        f.addEventListener("submit", async ev => {
+          ev.preventDefault();
+          const btn = f.querySelector("[type=submit]"); btn.disabled = true; $("#rqErr").textContent = "";
+          try {
+            await api.sendRequest(e.id, { party_size: n, message: $("#rqMsg").value.trim() || null, contact: $("#rqContact").value.trim() || null });
+            toast("Soov saadetud! Korraldaja vastab peagi.");
+            await refresh(); openEvent(e.id);
+          } catch (err) { $("#rqErr").textContent = friendly(err.message); btn.disabled = false; }
+        });
+      });
+    }
+
+    const meter = e.capacity ? `<div class="meter ${free <= 0 ? "full" : ""}"><i style="width:${Math.min(100, approved / e.capacity * 100)}%"></i></div>` : "";
+    body.innerHTML = `
+      <div class="ev-hero" style="${catStyle(e.category)}">
+        ${dateTile(e)}
+        <div style="min-width:0">
+          <div class="ev-cat">${esc(cat(e.category).label)}${mine ? " · sinu üritus" : ""}</div>
+          <h3 class="ev-title">${esc(e.title)}</h3>
+        </div>
+      </div>
+      <div class="facts">
+        <div class="fact">${ICON.clock}<div><b>${esc(longWhen(e))}</b></div></div>
+        <div class="fact">${ICON.pin}<div><b>${esc(e.venue || "Asukoht kaardil")}</b>${e.address ? `<div class="sub">${esc(e.address)}</div>` : ""}</div></div>
+        <div class="fact">${ICON.user}<div>Korraldab <b>${esc(e.owner_name)}</b></div></div>
+        <div class="fact">${ICON.people}<div style="flex:1"><b class="num">${approved}${e.capacity ? " / " + e.capacity : ""}</b> inimest kinnitatud${e.pending ? ` · <span class="sub">${e.pending} soovi ootel</span>` : ""}${meter}</div></div>
+        ${e.price ? `<div class="fact">${ICON.ticket}<div><b>${esc(e.price)}</b></div></div>` : ""}
+      </div>
+      ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
+      <div class="ev-links">
+        <a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}" target="_blank" rel="noopener">Juhised Google Mapsis</a>
+        <button class="btn sm" data-act="share">Jaga linki</button>
+        <button class="btn sm" data-act="show">Näita kaardil</button>
+        ${mine ? `<button class="btn sm" data-act="edit">Muuda</button><button class="btn sm bad" data-act="delete">Kustuta</button>` : ""}
+      </div>
+      ${action}`;
+
+    body.onclick = async ev => {
+      const st = ev.target.closest("[data-status]");
+      if (st) return setStatus(st.dataset.req, st.dataset.status, st);
+      const b = ev.target.closest("[data-act]"); if (!b) return;
+      const act = b.dataset.act;
+      if (act === "share") {
+        const url = location.origin + location.pathname + "#e=" + encodeURIComponent(e.id);
+        if (navigator.share && isMobile()) { navigator.share({ title: e.title, text: `${e.title} – ${shortWhen(e)}`, url }).catch(() => {}); }
+        else { try { await navigator.clipboard.writeText(url); toast("Link kopeeritud"); } catch (_) { prompt("Kopeeri link:", url); } }
+      }
+      if (act === "show") { dlg.close(); if (isMobile()) setSheet("collapsed"); focusEvent(e.id); }
+      if (act === "edit") { dlg.close(); startEdit(e); }
+      if (act === "delete") {
+        if (!confirm(`Kas kustutada üritus „${e.title}“? Ka kõik soovid kustutatakse.`)) return;
+        try { await api.deleteEvent(e.id); dlg.close(); toast("Üritus kustutatud"); refresh(); } catch (err) { toast(friendly(err.message), true); }
+      }
+      if (act === "login-req") { dlg.close(); openAuth(() => openEvent(e.id)); }
+      if (act === "cancel-req") {
+        if (!confirm("Kas tühistada soov?")) return;
+        b.disabled = true;
+        try { await api.cancelRequest(b.dataset.req); toast("Soov tühistatud"); await refresh(); openEvent(e.id); } catch (err) { toast(friendly(err.message), true); b.disabled = false; }
+      }
+    };
+
+    if (!dlg.open) { dlg.showModal(); body.scrollTop = 0; }
+    else if (keepScroll) body.scrollTop = scroll;
+  }
+
+  // ---------- Ürituse lisamine ----------
+  $("#fCat").innerHTML = Object.entries(CATS).map(([k, c]) => `<option value="${k}">${c.emoji} ${c.label}</option>`).join("");
+
+  function requireLogin(then) { if (me()) return true; openAuth(then); return false; }
+  function startAdd(at) {
+    if (!requireLogin(() => startAdd(at))) return;
+    S.editingId = null;
+    $("#evForm").reset(); $("#formErr").textContent = ""; $("#geoResults").innerHTML = "";
+    $("#formTitle").textContent = "Lisa üritus"; $("#formSubmit").textContent = "Avalda üritus";
+    const d = new Date(); d.setDate(d.getDate() + (d.getHours() >= 18 ? 1 : 0)); d.setHours(20, 0, 0, 0);
+    $("#fStart").value = toLocalInput(d.toISOString());
+    setDraft(at || null);
+    if (at) fillAddressFrom(at);
+    $("#dlgForm").showModal();
+  }
+  function startEdit(e) {
+    S.editingId = e.id;
+    $("#evForm").reset(); $("#formErr").textContent = ""; $("#geoResults").innerHTML = "";
+    $("#formTitle").textContent = "Muuda üritust"; $("#formSubmit").textContent = "Salvesta";
+    $("#fTitle").value = e.title; $("#fCat").value = e.category; $("#fPrice").value = e.price || "";
+    $("#fStart").value = toLocalInput(e.starts_at); $("#fEnd").value = e.ends_at ? toLocalInput(e.ends_at) : "";
+    $("#fVenue").value = e.venue || ""; $("#fAddr").value = e.address || "";
+    $("#fCap").value = e.capacity || ""; $("#fDesc").value = e.description || "";
+    setDraft({ lat: e.lat, lng: e.lng });
+    $("#dlgForm").showModal();
+  }
+  function setDraft(p) {
+    S.draft = p;
+    if (draftMarker) { map.removeLayer(draftMarker); draftMarker = null; }
+    const st = $("#locStatus");
+    if (p) {
+      draftMarker = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "pin-wrap", html: `<div class="pin draft"><span>📍</span></div>`, iconSize: [36, 46], iconAnchor: [18, 44] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
+      st.textContent = `✓ Asukoht valitud (${p.lat.toFixed(4)}, ${p.lng.toFixed(4)})`; st.classList.add("set");
+      $("#btnPick").textContent = "📍 Muuda kaardilt";
+    } else {
+      st.textContent = "Asukoht valimata – otsi aadressi või vali kaardilt"; st.classList.remove("set");
+      $("#btnPick").textContent = "📍 Vali kaardilt";
+    }
+  }
+  $("#dlgForm").addEventListener("close", () => { if (!S.picking && draftMarker) { map.removeLayer(draftMarker); draftMarker = null; } });
+
+  // Kaardilt valimine
+  $("#btnPick").addEventListener("click", () => {
+    S.picking = true; $("#dlgForm").close();
+    $("#pickBar").hidden = false; $("#mapWrap").classList.add("picking");
+    if (isMobile()) setSheet("collapsed");
+    if (S.draft) map.flyTo([S.draft.lat, S.draft.lng], Math.max(map.getZoom(), 15));
+  });
+  function endPick() { S.picking = false; $("#pickBar").hidden = true; $("#mapWrap").classList.remove("picking"); if (isMobile()) setSheet(""); }
+  $("#pickCancel").addEventListener("click", () => { endPick(); $("#dlgForm").showModal(); setDraft(S.draft); });
+  map.on("click", ev => {
+    if (!S.picking) return;
+    const p = { lat: ev.latlng.lat, lng: ev.latlng.lng };
+    if (!inEstonia(p)) return toast("Vali koht Eesti piires.", true);
+    endPick(); setDraft(p); fillAddressFrom(p, true); $("#dlgForm").showModal();
+  });
+  map.on("contextmenu", ev => {
+    if (S.picking) return;
+    const p = { lat: ev.latlng.lat, lng: ev.latlng.lng };
+    if (inEstonia(p)) startAdd(p);
+  });
+  const inEstonia = p => p.lat > 57.3 && p.lat < 60.1 && p.lng > 21.3 && p.lng < 28.3;
+
+  // Aadressi otsing (OpenStreetMap Nominatim)
+  async function geocode(q) {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=ee&limit=5&accept-language=et&q=${encodeURIComponent(q)}`);
+    if (!r.ok) throw new Error("Otsing ebaõnnestus.");
+    return (await r.json()).map(x => ({ lat: +x.lat, lng: +x.lon, label: x.display_name }));
+  }
+  const shortAddr = s => s.split(",").map(x => x.trim()).filter(x => !/^\d{5}$/.test(x) && x !== "Eesti").slice(0, 3).join(", ");
+  async function fillAddressFrom(p, overwrite) {
+    if ($("#fAddr").value && !overwrite) return;
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=et&lat=${p.lat}&lon=${p.lng}`);
+      const j = await r.json();
+      if (j && j.display_name && S.draft === p) $("#fAddr").value = shortAddr(j.display_name).slice(0, 200);
+    } catch (e) {}
+  }
+  async function runGeo() {
+    const q = $("#fAddr").value.trim(); if (!q) return $("#fAddr").focus();
+    const box = $("#geoResults"); box.innerHTML = `<span class="hint">Otsin…</span>`;
+    try {
+      const res = await geocode(q);
+      if (!res.length) { box.innerHTML = `<span class="hint">Ei leidnud. Proovi teisiti või vali kaardilt.</span>`; return; }
+      box.innerHTML = res.map((x, i) => `<button type="button" data-i="${i}">${esc(x.label)}</button>`).join("");
+      box.onclick = ev => {
+        const b = ev.target.closest("[data-i]"); if (!b) return;
+        const x = res[+b.dataset.i];
+        $("#fAddr").value = shortAddr(x.label).slice(0, 200); box.innerHTML = "";
+        setDraft({ lat: x.lat, lng: x.lng }); map.flyTo([x.lat, x.lng], 15);
+      };
+    } catch (e) { box.innerHTML = `<span class="hint">${esc(friendly(e.message))}</span>`; }
+  }
+  $("#btnGeo").addEventListener("click", runGeo);
+  $("#fAddr").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); runGeo(); } });
+
+  $("#evForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const err = $("#formErr"); err.textContent = "";
+    const title = $("#fTitle").value.trim();
+    const start = $("#fStart").value, end = $("#fEnd").value;
+    const capRaw = $("#fCap").value.trim();
+    if (!title) { err.textContent = "Lisa ürituse nimi."; return $("#fTitle").focus(); }
+    if (!start) { err.textContent = "Vali algusaeg."; return $("#fStart").focus(); }
+    if (!S.draft) { err.textContent = "Vali asukoht: otsi aadressi või vali kaardilt."; return; }
+    const sIso = new Date(start).toISOString(), eIso = end ? new Date(end).toISOString() : null;
+    if (eIso && eIso <= sIso) { err.textContent = "Lõpp peab olema pärast algust."; return $("#fEnd").focus(); }
+    if (!S.editingId && endOf({ starts_at: sIso, ends_at: eIso }) < new Date()) { err.textContent = "See aeg on juba möödas."; return; }
+    const cap = capRaw ? parseInt(capRaw, 10) : null;
+    if (capRaw && !(cap >= 1)) { err.textContent = "Max inimeste arv peab olema vähemalt 1."; return; }
+    const data = {
+      title, category: $("#fCat").value, price: $("#fPrice").value.trim() || null,
+      starts_at: sIso, ends_at: eIso,
+      venue: $("#fVenue").value.trim() || null, address: $("#fAddr").value.trim() || null,
+      lat: +S.draft.lat.toFixed(6), lng: +S.draft.lng.toFixed(6),
+      capacity: cap, description: $("#fDesc").value.trim() || null
+    };
+    const btn = $("#formSubmit"); btn.disabled = true;
+    try {
+      const saved = S.editingId ? await api.updateEvent(S.editingId, data) : await api.createEvent(data);
+      $("#dlgForm").close();
+      toast(S.editingId ? "Muudatused salvestatud" : "Üritus lisatud kaardile 🎉");
+      await refresh();
+      if (saved && saved.id) { focusEvent(saved.id); openEvent(saved.id); }
+    } catch (e) { err.textContent = friendly(e.message); }
+    finally { btn.disabled = false; }
+  });
+
+  $("#btnAdd").addEventListener("click", () => startAdd());
+
+  // ---------- Konto ----------
+  let authMode = "in";
+  function setAuthMode(m) {
+    authMode = m;
+    const demo = api.mode === "demo";
+    $$("#authSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+    $("#authSeg").hidden = demo;
+    $("#aNameField").hidden = !demo && m === "in";
+    $("#aEmailField").hidden = demo; $("#aPassField").hidden = demo;
+    $("#aPass").autocomplete = m === "up" ? "new-password" : "current-password";
+    $("#authTitle").textContent = demo ? "Sisene nimega" : m === "up" ? "Loo konto" : "Logi sisse";
+    $("#authSubmit").textContent = demo ? "Jätka" : m === "up" ? "Loo konto" : "Logi sisse";
+    $("#authNote").hidden = !demo;
+    $("#authNote").textContent = "Demo-režiim: konto ja andmed on ainult selles brauseris. Proovi sisse logida erinevate nimedega – nii näed, kuidas korraldaja soove kinnitab.";
+    $("#authErr").textContent = "";
+  }
+  $("#authSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) setAuthMode(b.dataset.mode); });
+  function openAuth(then) {
+    S.afterAuth = then || null;
+    setAuthMode(authMode);
+    $("#dlgAuth").showModal();
+    setTimeout(() => (api.mode === "demo" || authMode === "up" ? $("#aName") : $("#aEmail")).focus(), 50);
+  }
+  $("#authForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const btn = $("#authSubmit"), err = $("#authErr"); err.textContent = ""; btn.disabled = true;
+    const o = { name: $("#aName").value.trim(), email: $("#aEmail").value.trim(), password: $("#aPass").value };
+    try {
+      if (api.mode !== "demo") {
+        if (!o.email) throw new Error("Sisesta e-post.");
+        if (o.password.length < 6) throw new Error("Parool peab olema vähemalt 6 tähemärki.");
+      }
+      const res = authMode === "up" && api.mode !== "demo" ? await api.signUp(o) : await api.signIn(o);
+      if (res && res.needsConfirm) {
+        setAuthMode("in");
+        $("#authNote").textContent = "Konto loodud! Kinnita oma e-post (vaata postkasti) ja logi siis sisse.";
+        $("#authNote").hidden = false;
+        return;
+      }
+      $("#dlgAuth").close(); $("#aPass").value = "";
+      toast(`Tere, ${me().name}!`);
+      await refresh();
+      const then = S.afterAuth; S.afterAuth = null; if (then) then();
+    } catch (e) { err.textContent = friendly(e.message); }
+    finally { btn.disabled = false; }
+  });
+
+  function renderAccount() {
+    const u = me(), b = $("#btnAcct");
+    b.classList.toggle("on", !!u);
+    b.innerHTML = u ? esc(u.name.trim().charAt(0).toUpperCase()) : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`;
+    b.title = u ? u.name : "Logi sisse";
+    $("#menuName").textContent = u ? u.name : ""; $("#menuEmail").textContent = u ? (u.email || "Demo-kasutaja") : "";
+  }
+  $("#btnAcct").addEventListener("click", e => {
+    e.stopPropagation();
+    if (!me()) return openAuth();
+    $("#acctMenu").hidden = !$("#acctMenu").hidden;
+  });
+  document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $("#acctMenu").hidden = true; });
+  $("#menuMine").addEventListener("click", () => { $("#acctMenu").hidden = true; setTab("mine"); if (isMobile()) setSheet("expanded"); });
+  $("#menuReqs").addEventListener("click", () => { $("#acctMenu").hidden = true; setTab("reqs"); if (isMobile()) setSheet("expanded"); });
+  $("#menuOut").addEventListener("click", async () => {
+    $("#acctMenu").hidden = true;
+    await api.signOut(); S.requests = []; toast("Logisid välja"); refresh();
+  });
+  $("#modeChip").addEventListener("click", () => toast("Demo: andmed on ainult selles brauseris. Vaata SEADISTUS.md, et kõik näeksid samu üritusi."));
+
+  // ---------- Andmete laadimine ----------
+  let loading = null;
+  async function refresh() {
+    if (loading) return loading;
+    loading = (async () => {
+      try {
+        const [ev, rq] = await Promise.all([api.listEvents(), me() ? api.listRequests() : Promise.resolve([])]);
+        S.events = ev; S.requests = rq;
+      } catch (e) {
+        toast(friendly(e.message), true);
+      }
+      renderAccount(); render();
+    })();
+    try { await loading; } finally { loading = null; }
+  }
+
+  async function boot() {
+    const cfg = window.EVENTFINDER_CONFIG || {};
+    if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+      try {
+        await new Promise((res, rej) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+          s.onload = res; s.onerror = () => rej(new Error("Supabase'i teeki ei saanud laadida."));
+          document.head.appendChild(s);
+        });
+        api = CloudBackend(cfg);
+      } catch (e) { toast(e.message, true); api = DemoBackend(); }
+    } else {
+      api = DemoBackend();
+    }
+    $("#modeChip").hidden = api.mode !== "demo";
+    await api.init(() => refresh());
+    await refresh();
+
+    const m = location.hash.match(/^#e=(.+)$/);
+    if (m) { const id = decodeURIComponent(m[1]); focusEvent(id); openEvent(id); }
+
+    // Uued soovid ja üritused jõuavad kohale ka ilma lehte värskendamata.
+    setInterval(() => { if (!document.hidden && !S.picking && !$("#dlgForm").open) refresh(); }, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
