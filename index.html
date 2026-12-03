@@ -233,6 +233,33 @@
   .sub-label { padding: 10px 12px 0; border-top: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .sub-label + .req { border-top: 0; }
 
+  /* Sõbrad */
+  .fr-section { margin: 4px 2px 18px; }
+  .fr-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 0 4px 8px; display: flex; justify-content: space-between; align-items: center; }
+  .code-box { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--accent-soft); }
+  .code-box .code { font: 800 24px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .14em; color: var(--accent); }
+  .code-box .hint { flex: 1; min-width: 0; }
+  .add-row { display: flex; gap: 8px; margin-top: 10px; }
+  .add-row .input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+  .person { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-radius: 10px; }
+  .person + .person { border-top: 1px solid var(--line); border-radius: 0; }
+  .person .avatar { width: 34px; height: 34px; font-size: 13px; flex: none; }
+  .person .who { flex: 1; min-width: 0; }
+  .person .who b { display: block; font-size: 14.5px; }
+  .person .who span { font-size: 12.5px; color: var(--muted); }
+  .person.sel { background: var(--accent-soft); }
+  button.person { width: 100%; text-align: left; border: 0; background: none; }
+  button.person:hover { background: var(--surface-2); }
+  .who-goes { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+  .who-goes b { color: var(--ok); font-weight: 600; }
+  .who-goes i { font-style: normal; color: var(--warn); font-weight: 600; }
+  .interest-row { display: flex; gap: 8px; margin-bottom: 18px; }
+  .interest-row .btn { flex: 1; }
+  .interest-row .btn[aria-pressed="true"].go { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .interest-row .btn[aria-pressed="true"].star { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .friends-on { color: var(--ink-2); }
+  .friends-on b { color: var(--ink); }
+
   /* ---------- Kaart ---------- */
   .leaflet-container { font: inherit; background: var(--surface-2); }
   .pin-wrap { background: none; border: 0; }
@@ -442,6 +469,7 @@
     <div class="who"><b id="menuName"></b><span id="menuEmail"></span></div>
     <button id="menuMine">Minu üritused</button>
     <button id="menuReqs">Minu soovid</button>
+    <button id="menuFriends">Sõbrad</button>
     <button id="menuOut">Logi välja</button>
   </div>
 </header>
@@ -451,8 +479,9 @@
     <button class="sheet-handle" id="sheetHandle" aria-label="Laienda nimekirja"></button>
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="discover" aria-selected="true">Avasta</button>
-      <button class="tab" role="tab" data-tab="mine" aria-selected="false">Minu üritused<span class="badge" id="badgeMine" hidden></span></button>
-      <button class="tab" role="tab" data-tab="reqs" aria-selected="false">Minu soovid</button>
+      <button class="tab" role="tab" data-tab="mine" aria-selected="false">Minu peod<span class="badge" id="badgeMine" hidden></span></button>
+      <button class="tab" role="tab" data-tab="reqs" aria-selected="false">Soovid</button>
+      <button class="tab" role="tab" data-tab="friends" aria-selected="false">Sõbrad<span class="badge" id="badgeFriends" hidden></span></button>
     </div>
     <div class="filters" id="filters">
       <label class="search">
@@ -689,6 +718,9 @@
     // v2: väljamõeldud näidisüritusi enam pole – päris üritused tulevad failist events.json.
     let db = store.get(KEY, null);
     if (!db || db.v !== 2) db = { v: 2, me: null, users: [], events: [], requests: [] };
+    db.friendships = db.friendships || []; db.interests = db.interests || [];
+    const genCode = () => { let c; do { c = Math.random().toString(36).slice(2, 8).toUpperCase(); } while (c.length < 6 || db.users.some(u => u.code === c)); return c; };
+    const friendIds = uidX => db.friendships.filter(f => f.status === "accepted" && (f.requester === uidX || f.addressee === uidX)).map(f => f.requester === uidX ? f.addressee : f.requester);
     const save = () => store.set(KEY, db);
     const me = () => db.users.find(u => u.id === db.me) || null;
     const evById = id => db.events.find(e => e.id === id);
@@ -707,7 +739,7 @@
         name = (name || "").trim();
         if (!name) fail("Sisesta oma nimi.");
         let u = db.users.find(x => x.name.toLowerCase() === name.toLowerCase());
-        if (!u) { u = { id: uid(), name }; db.users.push(u); }
+        if (!u) { u = { id: uid(), name, code: genCode() }; db.users.push(u); }
         db.me = u.id; save(); return u;
       },
       async signUp(o) { return this.signIn(o); },
@@ -754,6 +786,48 @@
           if (r.party_size > free) fail(`Üritusel pole piisavalt vabu kohti (vaba ${Math.max(free, 0)} kohta).`);
         }
         r.status = status; save();
+      },
+      // Sõbrad
+      async profile() { const u = me(); if (!u) return null; if (!u.code) { u.code = genCode(); save(); } return { id: u.id, name: u.name, code: u.code }; },
+      async listFriends() {
+        const u = me(); if (!u) return [];
+        return db.friendships.filter(f => f.requester === u.id || f.addressee === u.id).map(f => {
+          const o = f.requester === u.id ? f.addressee : f.requester;
+          return { id: f.id, user_id: o, name: (db.users.find(x => x.id === o) || {}).name || "?", status: f.status, incoming: f.addressee === u.id };
+        });
+      },
+      async addFriend(code) {
+        const u = me(); if (!u) fail("Logi sisse.");
+        code = String(code || "").trim().toUpperCase();
+        const o = db.users.find(x => x.code === code);
+        if (!o) fail("Sellise koodiga kasutajat ei leitud.");
+        if (o.id === u.id) fail("See on sinu enda kood.");
+        if (friendIds(u.id).includes(o.id)) return "already";
+        const rev = db.friendships.find(f => f.requester === o.id && f.addressee === u.id);
+        if (rev) { rev.status = "accepted"; save(); return "accepted"; }
+        if (!db.friendships.some(f => f.requester === u.id && f.addressee === o.id)) db.friendships.push({ id: uid(), requester: u.id, addressee: o.id, status: "pending" });
+        save(); return "sent";
+      },
+      async respondFriend(id, accept) {
+        const f = db.friendships.find(x => x.id === id && x.addressee === db.me && x.status === "pending"); if (!f) return;
+        if (accept) f.status = "accepted"; else db.friendships = db.friendships.filter(x => x !== f);
+        save();
+      },
+      async removeFriend(id) { db.friendships = db.friendships.filter(f => !(f.id === id && (f.requester === db.me || f.addressee === db.me))); save(); },
+      async friendActivity() {
+        const u = me(); if (!u) return [];
+        const ids = friendIds(u.id), name = id => (db.users.find(x => x.id === id) || {}).name || "?";
+        const out = db.interests.filter(i => ids.includes(i.user_id)).map(i => ({ ...i, name: name(i.user_id) }));
+        db.requests.filter(r => r.status === "approved" && ids.includes(r.user_id) && !db.interests.some(i => i.user_id === r.user_id && i.event_key === r.event_id))
+          .forEach(r => { const e = evById(r.event_id); if (e) out.push({ user_id: r.user_id, name: name(r.user_id), event_key: e.id, kind: "going", event_title: e.title, starts_at: e.starts_at }); });
+        return out;
+      },
+      async myInterests() { return db.interests.filter(i => i.user_id === db.me).map(i => ({ event_key: i.event_key, kind: i.kind })); },
+      async setInterest(e, kind) {
+        if (!me()) fail("Logi sisse.");
+        db.interests = db.interests.filter(i => !(i.user_id === db.me && i.event_key === e.id));
+        if (kind) db.interests.push({ user_id: db.me, event_key: e.id, kind, event_title: e.title, starts_at: e.starts_at });
+        save();
       }
     };
   }
@@ -820,6 +894,19 @@
       async setRequestStatus(id, status) {
         const rows = chk(await sb.from("requests").update({ status }).eq("id", id).select("id"));
         if (!rows || !rows.length) throw new Error("Sul pole selleks õigust.");
+      },
+      // Sõbrad
+      async profile() { if (!current) return null; const r = chk(await sb.rpc("my_profile", { p_name: current.name })); return (r && r[0]) || null; },
+      async listFriends() { return chk(await sb.rpc("my_friends")) || []; },
+      async addFriend(code) { return chk(await sb.rpc("add_friend", { p_code: String(code || "").trim().toUpperCase() })); },
+      async respondFriend(id, accept) { chk(await sb.rpc("respond_friend", { p_id: id, p_accept: accept })); },
+      async removeFriend(id) { chk(await sb.from("friendships").delete().eq("id", id)); },
+      async friendActivity() { return chk(await sb.rpc("friend_activity")) || []; },
+      async myInterests() { if (!current) return []; return chk(await sb.from("interests").select("event_key,kind").eq("user_id", current.id)) || []; },
+      async setInterest(e, kind) {
+        if (!current) throw new Error("Logi sisse.");
+        if (!kind) chk(await sb.from("interests").delete().eq("user_id", current.id).eq("event_key", e.id));
+        else chk(await sb.from("interests").upsert({ user_id: current.id, event_key: e.id, kind, event_title: String(e.title).slice(0, 120), starts_at: e.starts_at }, { onConflict: "user_id,event_key" }));
       }
     };
   }
@@ -828,13 +915,27 @@
   const S = {
     events: [], requests: [], tab: "discover",
     when: store.get("ef_when", "all"), cat: "all", q: "",
-    editingId: null, draft: null, picking: false, afterAuth: null, openId: null
+    editingId: null, draft: null, picking: false, afterAuth: null, openId: null,
+    profile: null, friends: [], activity: [], interests: new Map(), friendsError: false, friendsOnly: false, friendSel: null
   };
   let api;
 
   const me = () => api && api.user();
   const myReqFor = id => { const u = me(); return u ? S.requests.find(r => r.event_id === id && r.user_id === u.id) : null; };
   const incoming = () => { const u = me(); return u ? S.requests.filter(r => r.user_id !== u.id) : []; };
+  // Sõbrad sellel üritusel: üks rida inimese kohta ("going" on tähtsam kui "interested").
+  function friendsOn(id) {
+    const m = new Map();
+    S.activity.filter(a => a.event_key === id).forEach(a => { const o = m.get(a.user_id); if (!o || a.kind === "going") m.set(a.user_id, a); });
+    return [...m.values()].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "going" ? -1 : 1));
+  }
+  function whoGoes(list) {
+    const g = list.filter(a => a.kind === "going").map(a => esc(a.name)), i = list.filter(a => a.kind !== "going").map(a => esc(a.name));
+    const parts = [];
+    if (g.length) parts.push(`<b>✓ ${g.join(", ")}</b> ${g.length === 1 ? "läheb" : "lähevad"}`);
+    if (i.length) parts.push(`<i>⭐ ${i.join(", ")}</i> ${i.length === 1 ? "huvitub" : "huvituvad"}`);
+    return parts.join(" · ");
+  }
 
   // ---------- Kaart ----------
   const EST = L.latLngBounds([57.45, 21.65], [59.75, 28.25]);
@@ -927,13 +1028,18 @@
 
   // ---------- Filtrid ----------
   const WHEN = [["all", "Kõik"], ["today", "Täna"], ["week", "7 päeva"], ["weekend", "Nädalavahetus"]];
-  $("#whenChips").innerHTML = WHEN.map(([k, l]) => `<button class="chip" data-when="${k}" aria-pressed="${S.when === k}">${l}</button>`).join("");
+  $("#whenChips").innerHTML = WHEN.map(([k, l]) => `<button class="chip" data-when="${k}" aria-pressed="${S.when === k}">${l}</button>`).join("") +
+    `<button class="chip" id="chipFriends" aria-pressed="false">👥 Sõbrad</button>`;
+  $("#chipFriends").addEventListener("click", () => {
+    if (!me()) return openAuth();
+    S.friendsOnly = !S.friendsOnly; $("#chipFriends").setAttribute("aria-pressed", S.friendsOnly); render();
+  });
   $("#catChips").innerHTML = `<button class="chip" data-cat="all" aria-pressed="true">Kõik liigid</button>` +
     Object.entries(CATS).map(([k, c]) => `<button class="chip" data-cat="${k}" aria-pressed="false">${c.emoji} ${c.label}</button>`).join("");
   $("#whenChips").addEventListener("click", e => {
     const b = e.target.closest("[data-when]"); if (!b) return;
     S.when = b.dataset.when; store.set("ef_when", S.when);
-    $$("#whenChips .chip").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+    $$("#whenChips .chip[data-when]").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
   });
   $("#catChips").addEventListener("click", e => {
     const b = e.target.closest("[data-cat]"); if (!b) return;
@@ -956,6 +1062,7 @@
     return S.events
       .filter(e => !isOver(e))
       .filter(e => S.cat === "all" || e.category === S.cat)
+      .filter(e => !S.friendsOnly || friendsOn(e.id).length)
       .filter(matchWhen)
       .filter(e => !S.q || [e.title, e.venue, e.address, e.description, e.owner_name].some(v => (v || "").toLowerCase().includes(S.q)))
       .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
@@ -981,12 +1088,13 @@
   function eventCard(e) {
     const mine = me() && e.owner_id === me().id;
     const r = myReqFor(e.id);
+    const fr = friendsOn(e.id), mi = S.interests.get(e.id);
     return `<button class="card" data-open="${esc(e.id)}">
       ${dateTile(e)}
       <div class="card-body">
         <div class="card-title">${esc(e.title)}</div>
         <div class="card-meta">${cat(e.category).emoji} ${esc(shortWhen(e))}${e.venue ? " · " + esc(e.venue) : ""}</div>
-        <div class="card-foot">${mine ? `<span class="pill acc">Sinu üritus</span>` : ""}${e.curated ? `<span class="pill">🎟️ ${esc(hostOf(e.url) || "Avalik")}</span>` : ""}${r ? statusPill(r.status) : ""}${spotsPill(e)}${e.price ? `<span class="pill">${esc(e.price)}</span>` : ""}</div>
+        <div class="card-foot">${mine ? `<span class="pill acc">Sinu üritus</span>` : ""}${e.curated ? `<span class="pill">🎟️ ${esc(hostOf(e.url) || "Avalik")}</span>` : ""}${r ? statusPill(r.status) : ""}${mi === "going" ? `<span class="pill ok">✓ Lähen</span>` : mi ? `<span class="pill warn">⭐ Huvitab</span>` : ""}${fr.length ? `<span class="pill acc">👥 ${fr.length} ${fr.length === 1 ? "sõber" : "sõpra"}</span>` : ""}${spotsPill(e)}${e.price ? `<span class="pill">${esc(e.price)}</span>` : ""}</div>
       </div>
     </button>`;
   }
@@ -997,6 +1105,8 @@
     const vis = visibleEvents();
     renderMarkers(S.tab === "discover" ? vis : S.events.filter(e => !isOver(e)));
 
+    const frInc = S.friends.filter(f => f.status === "pending" && f.incoming).length;
+    $("#badgeFriends").hidden = !frInc; $("#badgeFriends").textContent = frInc;
     const pend = incoming().filter(r => r.status === "pending").length;
     $("#badgeMine").hidden = !pend; $("#badgeMine").textContent = pend;
 
@@ -1009,6 +1119,10 @@
       return;
     }
 
+    if (!me() && S.tab === "friends") {
+      list.innerHTML = `<div class="empty"><b>Logi sisse</b>Lisa sõpru ja vaata, millest nad huvitatud on ja kuhu nad lähevad.<br><button class="btn primary" data-act="login">Logi sisse</button></div>`;
+      return;
+    }
     if (!me()) {
       list.innerHTML = `<div class="empty"><b>Logi sisse</b>${S.tab === "mine" ? "Siin näed oma üritusi ja kinnitad, kes tulla saavad." : "Siin näed, kuhu oled soovi saatnud ja kas sind kinnitati."}<br><button class="btn primary" data-act="login">Logi sisse</button></div>`;
       return;
@@ -1035,6 +1149,8 @@
       return;
     }
 
+    if (S.tab === "friends") { list.innerHTML = friendsView(); return; }
+
     if (S.tab === "reqs") {
       const mine = S.requests.filter(r => r.user_id === me().id && r.event);
       if (!mine.length) {
@@ -1053,6 +1169,103 @@
     }
   }
 
+  function friendsView() {
+    if (S.friendsError) return `<div class="empty"><b>Sõbrad pole veel seadistatud</b>Andmebaasi on vaja uuendada: käivita Supabase'i SQL Editoris uuesti fail <b>supabase.sql</b> (vt SEADISTUS.md).</div>`;
+    const accepted = S.friends.filter(f => f.status === "accepted");
+    const inc = S.friends.filter(f => f.status === "pending" && f.incoming);
+    const out = S.friends.filter(f => f.status === "pending" && !f.incoming);
+    const ini = n => esc((n || "?").trim().charAt(0).toUpperCase());
+
+    // Kuhu sõbrad lähevad: tulevad üritused, kuhu vähemalt üks sõber läheb või huvitub
+    const keys = [...new Set(S.activity.filter(a => !S.friendSel || a.user_id === S.friendSel).map(a => a.event_key))];
+    const items = keys.map(k => {
+      const ev = S.events.find(x => x.id === k);
+      const any = S.activity.find(a => a.event_key === k);
+      const e = ev || { id: k, title: any.event_title || "Üritus", starts_at: any.starts_at || new Date().toISOString(), category: "muu" };
+      const who = friendsOn(k).filter(a => !S.friendSel || a.user_id === S.friendSel);
+      return { e, ev, who };
+    }).filter(x => x.e.starts_at && !isOver(x.e)).sort((a, b) => new Date(a.e.starts_at) - new Date(b.e.starts_at));
+    const selName = S.friendSel && (accepted.find(f => f.user_id === S.friendSel) || {}).name;
+
+    const countFor = id => new Set(S.activity.filter(a => a.user_id === id).map(a => a.event_key).filter(k => { const ev = S.events.find(x => x.id === k); return !ev || !isOver(ev); })).size;
+
+    return `
+      <div class="fr-section">
+        <div class="code-box">
+          <div><div class="hint" style="margin-bottom:4px">Sinu sõbrakood</div><div class="code">${esc(S.profile ? S.profile.code : "······")}</div></div>
+          <div class="hint">Saada see kood sõbrale – ta lisab sind sellega.</div>
+          <button class="btn sm" data-fr="copy">Kopeeri</button>
+        </div>
+        <form class="add-row" id="addFriendForm">
+          <input class="input" id="friendCode" maxlength="6" placeholder="Sõbra kood" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="btn primary" type="submit">Lisa sõber</button>
+        </form>
+      </div>
+      ${inc.length ? `<div class="fr-section"><div class="fr-title">Sõbrakutsed (${inc.length})</div>${inc.map(f => `
+        <div class="person"><span class="avatar on">${ini(f.name)}</span><div class="who"><b>${esc(f.name)}</b><span>tahab sinuga sõbraks saada</span></div>
+          <button class="btn sm ok" data-fr="accept" data-id="${esc(f.id)}">✓ Kinnita</button><button class="btn sm bad" data-fr="decline" data-id="${esc(f.id)}">✕</button></div>`).join("")}</div>` : ""}
+      <div class="fr-section">
+        <div class="fr-title"><span>${selName ? `Kuhu ${esc(selName)} läheb` : "Kuhu sõbrad lähevad"}</span>${selName ? `<button class="btn sm ghost" data-fr="all">Kõik sõbrad</button>` : ""}</div>
+        ${items.length ? items.map(({ e, ev, who }) => `
+          <button class="card" ${ev ? `data-open="${esc(e.id)}"` : "disabled"}>
+            ${dateTile(e)}
+            <div class="card-body">
+              <div class="card-title">${esc(e.title)}</div>
+              <div class="card-meta">${cat(e.category).emoji} ${esc(shortWhen(e))}${e.venue ? " · " + esc(e.venue) : ""}</div>
+              <div class="who-goes">${whoGoes(who)}</div>
+            </div>
+          </button>`).join("")
+        : `<div class="empty" style="padding:20px 16px">${accepted.length ? "Sõbrad pole veel ühtegi üritust märkinud. Kui nad vajutavad üritusel „Huvitab“ või „Lähen“, näed seda siin." : "Lisa sõpru, et näha, kuhu nad lähevad."}</div>`}
+      </div>
+      <div class="fr-section">
+        <div class="fr-title">Sõbrad (${accepted.length})</div>
+        ${accepted.map(f => `
+          <div class="person ${S.friendSel === f.user_id ? "sel" : ""}">
+            <span class="avatar on">${ini(f.name)}</span>
+            <button class="who" data-fr="sel" data-uid="${esc(f.user_id)}" style="border:0;background:none;text-align:left;padding:0"><b>${esc(f.name)}</b><span>${countFor(f.user_id) ? `${countFor(f.user_id)} üritust märgitud` : "Pole veel midagi märkinud"}</span></button>
+            <button class="btn sm ghost" data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Eemalda sõber">✕</button>
+          </div>`).join("") || `<div class="hint" style="padding:0 6px">Sul pole veel sõpru.</div>`}
+        ${out.map(f => `
+          <div class="person"><span class="avatar">${ini(f.name)}</span><div class="who"><b>${esc(f.name)}</b><span>Kutse saadetud, ootab kinnitust</span></div>
+            <button class="btn sm ghost" data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Tühista kutse">✕</button></div>`).join("")}
+      </div>`;
+  }
+
+  async function friendAction(b) {
+    const a = b.dataset.fr;
+    try {
+      if (a === "copy") {
+        const code = S.profile && S.profile.code; if (!code) return;
+        const text = `Lisa mind Event Finderis sõbraks! Minu kood: ${code}\n${location.origin + location.pathname}`;
+        if (navigator.share && isMobile()) navigator.share({ text }).catch(() => {});
+        else { try { await navigator.clipboard.writeText(code); toast("Kood kopeeritud: " + code); } catch (_) { prompt("Sinu sõbrakood:", code); } }
+        return;
+      }
+      if (a === "sel") { S.friendSel = S.friendSel === b.dataset.uid ? null : b.dataset.uid; render(); return; }
+      if (a === "all") { S.friendSel = null; render(); return; }
+      b.disabled = true;
+      if (a === "accept") { await api.respondFriend(b.dataset.id, true); toast("Olete nüüd sõbrad 🎉"); }
+      if (a === "decline") { await api.respondFriend(b.dataset.id, false); toast("Kutse tagasi lükatud"); }
+      if (a === "remove") {
+        if (!confirm(`Kas eemaldada ${b.dataset.name} sõprade hulgast?`)) { b.disabled = false; return; }
+        await api.removeFriend(b.dataset.id); toast("Eemaldatud");
+      }
+      await refresh();
+    } catch (err) { toast(friendly(err.message), true); b.disabled = false; }
+  }
+  $("#list").addEventListener("submit", async e => {
+    if (e.target.id !== "addFriendForm") return;
+    e.preventDefault();
+    const inp = $("#friendCode"), code = inp.value.trim().toUpperCase(), btn = e.target.querySelector("button");
+    if (code.length < 6) { toast("Sõbrakood on 6 märki.", true); return inp.focus(); }
+    btn.disabled = true;
+    try {
+      const res = await api.addFriend(code);
+      toast(res === "accepted" ? "Olete nüüd sõbrad 🎉" : res === "already" ? "Te olete juba sõbrad." : "Sõbrakutse saadetud!");
+      await refresh();
+    } catch (err) { toast(friendly(err.message), true); btn.disabled = false; }
+  });
+
   function reqRow(r) {
     return `<div class="req">
       <div class="req-top"><span class="req-name">${esc(r.user_name)}</span><span class="pill">${people(r.party_size)}</span></div>
@@ -1069,6 +1282,8 @@
   $("#list").addEventListener("click", async e => {
     const st = e.target.closest("[data-status]");
     if (st) { e.stopPropagation(); return setStatus(st.dataset.req, st.dataset.status, st); }
+    const fb = e.target.closest("[data-fr]");
+    if (fb) return friendAction(fb);
     const o = e.target.closest("[data-open]");
     if (o) { focusEvent(o.dataset.open); return openEvent(o.dataset.open); }
     const a = e.target.closest("[data-act]");
@@ -1229,8 +1444,13 @@
         ${e.owner_name ? `<div class="fact">${ICON.user}<div>Korraldab <b>${esc(e.owner_name)}</b></div></div>` : ""}
         ${e.curated ? "" : `<div class="fact">${ICON.people}<div style="flex:1"><b class="num">${approved}${e.capacity ? " / " + e.capacity : ""}</b> inimest kinnitatud${e.pending ? ` · <span class="sub">${e.pending} soovi ootel</span>` : ""}${meter}</div></div>`}
         ${e.price ? `<div class="fact">${ICON.ticket}<div><b>${esc(e.price)}</b></div></div>` : ""}
+        ${friendsOn(e.id).length ? `<div class="fact">${ICON.people}<div class="friends-on">Sõbrad: ${whoGoes(friendsOn(e.id))}</div></div>` : ""}
       </div>
       ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
+      ${!over && !mine ? `<div class="interest-row">
+        <button class="btn star" data-act="interest" data-kind="interested" aria-pressed="${S.interests.get(e.id) === "interested"}">⭐ Huvitab</button>
+        <button class="btn go" data-act="interest" data-kind="going" aria-pressed="${S.interests.get(e.id) === "going"}">✓ Lähen</button>
+      </div>` : ""}
       <div class="ev-links">
         <a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}" target="_blank" rel="noopener">Juhised Google Mapsis</a>
         <button class="btn sm" data-act="share">Jaga linki</button>
@@ -1256,6 +1476,17 @@
         try { await api.deleteEvent(e.id); dlg.close(); toast("Üritus kustutatud"); refresh(); } catch (err) { toast(friendly(err.message), true); }
       }
       if (act === "login-req") { dlg.close(); openAuth(() => openEvent(e.id)); }
+      if (act === "interest") {
+        if (!me()) { dlg.close(); return openAuth(() => openEvent(e.id)); }
+        const kind = S.interests.get(e.id) === b.dataset.kind ? null : b.dataset.kind;
+        b.disabled = true;
+        try {
+          await api.setInterest(e, kind);
+          if (kind) S.interests.set(e.id, kind); else S.interests.delete(e.id);
+          toast(kind === "going" ? "Märgitud: lähen ✓ – sõbrad näevad seda" : kind ? "Märgitud: huvitab ⭐ – sõbrad näevad seda" : "Märge eemaldatud");
+          render(); openEvent(e.id, true);
+        } catch (err) { toast(friendly(err.message), true); b.disabled = false; }
+      }
       if (act === "cancel-req") {
         if (!confirm("Kas tühistada soov?")) return;
         b.disabled = true;
@@ -1459,6 +1690,7 @@
   document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $("#acctMenu").hidden = true; });
   $("#menuMine").addEventListener("click", () => { $("#acctMenu").hidden = true; setTab("mine"); if (isMobile()) setSheet("expanded"); });
   $("#menuReqs").addEventListener("click", () => { $("#acctMenu").hidden = true; setTab("reqs"); if (isMobile()) setSheet("expanded"); });
+  $("#menuFriends").addEventListener("click", () => { $("#acctMenu").hidden = true; setTab("friends"); if (isMobile()) setSheet("expanded"); });
   $("#menuOut").addEventListener("click", async () => {
     $("#acctMenu").hidden = true;
     await api.signOut(); S.requests = []; toast("Logisid välja"); refresh();
@@ -1478,6 +1710,19 @@
     } catch (e) {}
   }
 
+  // Sõbrad: eraldi, et vana andmebaas (ilma sõprade tabeliteta) ei rikuks ülejäänud äppi.
+  async function loadFriends() {
+    if (!me()) { S.profile = null; S.friends = []; S.activity = []; S.interests = new Map(); S.friendSel = null; return; }
+    try {
+      const [pr, fr, ac, mi] = await Promise.all([api.profile(), api.listFriends(), api.friendActivity(), api.myInterests()]);
+      S.profile = pr; S.friends = fr; S.activity = ac; S.interests = new Map(mi.map(i => [i.event_key, i.kind]));
+      S.friendsError = false;
+    } catch (e) {
+      S.friendsError = /does not exist|could not find|schema cache|404/i.test(String(e.message));
+      if (!S.friendsError) console.warn(e);
+    }
+  }
+
   // ---------- Andmete laadimine ----------
   let loading = null;
   async function refresh() {
@@ -1490,6 +1735,7 @@
         S.events = [...curated, ...S.events.filter(x => !x.curated)];
         toast(friendly(e.message), true);
       }
+      await loadFriends();
       renderAccount(); render();
     })();
     try { await loading; } finally { loading = null; }

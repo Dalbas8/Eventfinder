@@ -22,7 +22,11 @@
 ## 3. Loo andmebaas
 
 Ava vasakult **SQL Editor → New query**, kopeeri sinna kogu faili [`supabase.sql`](supabase.sql) sisu ja vajuta **Run**.
-See loob tabelid `events` (üritused) ja `requests` (osalemissoovid) koos turvareeglitega.
+See loob tabelid `events` (üritused), `requests` (osalemissoovid), `profiles`, `friendships` (sõbrad) ja
+`interests` (huvitab / lähen) koos turvareeglitega.
+
+> **Kui sa käivitasid `supabase.sql` juba varem:** käivita see uuesti (kogu fail). Nii lisanduvad sõprade tabelid.
+> Faili võib käivitada mitu korda, olemasolevad andmed jäävad alles.
 
 ## 4. Seadista sisselogimine
 
@@ -53,5 +57,6 @@ Vajuta **Commit changes**. Mõne minuti pärast kaob päisest silt „Demo“ ja
 > - üritusi näevad kõik, aga muuta ja kustutada saab ainult korraldaja ise;
 > - soovi näevad ainult selle saatja ja ürituse korraldaja (teised näevad vaid, mitu inimest on kinnitatud);
 > - soovi saab kinnitada või tagasi lükata ainult korraldaja ja üle maksimaalse inimeste arvu kinnitada ei saa.
+> - sinu „Huvitab“ ja „Lähen“ märkeid näevad ainult sinu kinnitatud sõbrad.
 >
 > **Ära pane `config.js` faili kunagi `service_role` võtit.**

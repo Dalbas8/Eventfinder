@@ -13,6 +13,9 @@ Eesti ürituste kaart. Lisa oma pidu kaardile, vaata, mis mujal toimub, ja küsi
 - **Küsi kohta** – vali üritus, mitu inimest sinuga tuleb (1–20), lisa sõnum ja kontakt. Korraldaja näeb soovi.
 - **Minu üritused** – sinu peod ja kõik saabunud soovid. Kinnita või keeldu; vabade kohtade arv uueneb ise.
 - **Minu soovid** – kuhu oled soovi saatnud ja kas sind kinnitati.
+- **Sõbrad** – igal kasutajal on 6-märgiline sõbrakood. Lisa sõber tema koodiga, tema kinnitab kutse.
+  Seejärel näed, kuhu sõbrad lähevad ja millest nad huvitatud on; kaardil saab näidata ainult sõprade üritusi (👥 Sõbrad).
+- **Huvitab / Lähen** – märgi iga ürituse juures, kas see huvitab sind või lähed sinna. Seda näevad ainult sinu sõbrad.
 - Igal üritusel on jagatav link ja nupp „Juhised Google Mapsis“.
 
 ## Failid
