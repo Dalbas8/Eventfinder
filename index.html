@@ -868,21 +868,18 @@
   map.on("moveend", () => { const c = map.getCenter(); store.set("ef_view", { lat: c.lat, lng: c.lng, z: map.getZoom() }); });
 
   // Kaardi taust: kõik allikad on tasuta ja ei vaja võtit. Kui üks ei lae, proovitakse järgmist.
+  // (CARTO-t ei kasutata: see nõuab alates 2026. aastast API-võtit ja näitab muidu kirja "API KEY REQUIRED".)
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-  const CARTO_ATTR = OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  const ESRI_ATTR = '&copy; <a href="https://www.esri.com">Esri</a>';
   map.createPane("labels");
   map.getPane("labels").style.zIndex = 450;
   map.getPane("labels").style.pointerEvents = "none";
-  const carto = style => () => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}{r}.png`, { subdomains: "abcd", maxZoom: 20, attribution: CARTO_ATTR });
-  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: OSM_ATTR });
-  const esri = () => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-    maxZoom: 20, maxNativeZoom: 18, attribution: 'Pildid &copy; <a href="https://www.esri.com">Esri</a>, Maxar, Earthstar Geographics'
-  });
-  const satLabels = () => L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 20, pane: "labels" });
+  const esri = (service, opts = {}) => () => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 20, maxNativeZoom: 18, attribution: ESRI_ATTR, ...opts });
+  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR });
   const MAPTYPES = {
-    kaart:     { sources: [carto("rastertiles/voyager"), osm] },
-    satelliit: { sources: [esri], overlay: satLabels },
-    tume:      { sources: [carto("dark_all"), osm] }
+    kaart:     { sources: [osm, esri("World_Street_Map")] },
+    satelliit: { sources: [esri("World_Imagery", { attribution: ESRI_ATTR + ", Maxar, Earthstar Geographics" })], overlay: esri("Reference/World_Boundaries_and_Places", { pane: "labels", attribution: "" }) },
+    tume:      { sources: [esri("Canvas/World_Dark_Gray_Base", { maxNativeZoom: 16 }), osm], overlay: esri("Canvas/World_Dark_Gray_Reference", { pane: "labels", maxNativeZoom: 16, attribution: "" }) }
   };
   let mapType = store.get("ef_maptype", "kaart");
   if (!MAPTYPES[mapType]) mapType = "kaart";
@@ -903,7 +900,7 @@
       else toast("Kaardipilte ei saanud laadida. Kontrolli internetiühendust.", true);
     });
     baseLayer = layer.addTo(map);
-    overlayLayer = def.overlay ? def.overlay().addTo(map) : null;
+    overlayLayer = def.overlay && srcIdx === 0 ? def.overlay().addTo(map) : null;
     $$("#mapType button").forEach(b => b.setAttribute("aria-pressed", b.dataset.type === t));
   }
   setMapType(mapType);
