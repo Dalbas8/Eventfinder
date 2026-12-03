@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="preconnect" href="https://server.arcgisonline.com">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1054,17 +1056,20 @@
   };
   let mapType = store.get("ef_maptype", "kaart");
   if (!MAPTYPES[mapType]) mapType = "kaart";
-  let baseLayer = null, overlayLayer = null;
+  let baseLayer = null, overlayLayer = null, glLayer = null, glShown = false;
   function setMapType(t, srcIdx = 0) {
     const def = MAPTYPES[t];
     if (baseLayer) map.removeLayer(baseLayer);
     if (overlayLayer) map.removeLayer(overlayLayer);
+    if (glLayer) { map.removeLayer(glLayer); glLayer = null; }
+    if (glShown && map.attributionControl) map.attributionControl.removeAttribution(OFM_ATTR);
+    glShown = false;
     mapType = t; store.set("ef_maptype", t);
     const layer = def.sources[srcIdx]();
     let ok = 0, bad = 0, done = false;
     layer.on("tileload", () => ok++);
     layer.on("tileerror", () => {
-      if (done || ok || ++bad < 4 || layer !== baseLayer) return;
+      if (done || ok || glShown || ++bad < 4 || layer !== baseLayer) return;
       done = true;
       if (srcIdx + 1 < def.sources.length) setMapType(t, srcIdx + 1);
       else if (t !== "kaart") { toast("Seda kaarti ei saanud laadida.", true); setMapType("kaart"); }
@@ -1073,6 +1078,76 @@
     baseLayer = layer.addTo(map);
     overlayLayer = def.overlay && srcIdx === 0 ? def.overlay().addTo(map) : null;
     $$("#mapType button").forEach(b => b.setAttribute("aria-pressed", b.dataset.type === t));
+    upgradeToGL(t);
+  }
+
+  // ---------- Eestikeelsed nimed kaardil (vektorkaart) ----------
+  // Pildikaartidel on nimed kohalikus keeles (nt Venemaa linnad kirillitsas). OpenFreeMapi vektorkaardil
+  // näidatakse eestikeelset nime (name:et), selle puudumisel nime ladina tähtedes (name:latin).
+  // Pildikaart ilmub kohe; vektorkaart laetakse taustal ja asendab selle, kui on valmis.
+  // Kui vektorkaart ei tööta (vana seade, võrguviga), jääb alles pildikaart.
+  const GL_VER = "5.24.1";
+  const GL_JS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${GL_VER}/dist/maplibre-gl.js`;
+  const GL_CSS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${GL_VER}/dist/maplibre-gl.css`;
+  const GL_LEAFLET = "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js";
+  const OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> ' + OSM_ATTR;
+  const ET_NAME = ["coalesce", ["get", "name:et"], ["get", "name:latin"], ["get", "name"]];
+  const GL_STYLE = { kaart: "liberty", satelliit: "liberty", tume: "dark" };
+  let glReady = null;
+  const styleCache = {};
+  const loadScript = src => new Promise((res, rej) => {
+    const el = document.createElement("script"); el.src = src; el.async = true;
+    el.onload = res; el.onerror = () => rej(new Error("Skripti ei saanud laadida")); document.head.appendChild(el);
+  });
+  function ensureGL() {
+    if (!glReady) glReady = (async () => {
+      const c = document.createElement("canvas");
+      if (!(c.getContext("webgl2") || c.getContext("webgl"))) throw new Error("WebGL puudub");
+      const l = document.createElement("link"); l.rel = "stylesheet"; l.href = GL_CSS; document.head.appendChild(l);
+      await loadScript(GL_JS);
+      await loadScript(GL_LEAFLET);
+      if (!L.maplibreGL) throw new Error("Vektorkaardi lisa puudub");
+    })();
+    glReady.catch(() => {});
+    return glReady;
+  }
+  async function getStyle(name) {
+    if (!styleCache[name]) styleCache[name] = fetch(`https://tiles.openfreemap.org/styles/${name}`).then(r => { if (!r.ok) throw new Error("Stiil " + r.status); return r.json(); });
+    try { return JSON.parse(JSON.stringify(await styleCache[name])); }
+    catch (e) { delete styleCache[name]; throw e; }
+  }
+  function estonianStyle(style, labelsOnly) {
+    if (labelsOnly) style.layers = style.layers.filter(l => l.type === "symbol" && !["poi", "housenumber", "aerodrome_label"].includes(l["source-layer"]));
+    style.layers.forEach(l => {
+      const tf = l.layout && l.layout["text-field"];
+      if (tf && /name/.test(JSON.stringify(tf))) l.layout["text-field"] = ET_NAME;
+    });
+    return style;
+  }
+  async function upgradeToGL(t) {
+    let layer;
+    try {
+      await ensureGL();
+      const style = estonianStyle(await getStyle(GL_STYLE[t]), t === "satelliit");
+      if (mapType !== t || glLayer) return;
+      layer = L.maplibreGL({ style, pane: t === "satelliit" ? "labels" : "tilePane", interactive: false });
+      layer.addTo(map);
+      glLayer = layer;
+      const gm = layer.getMaplibreMap();
+      let tiles = 0, errors = 0;
+      gm.on("sourcedata", e => { if (e.tile) tiles++; });
+      gm.on("error", () => { errors++; });
+      gm.once("idle", () => {
+        if (glLayer !== layer || mapType !== t) return;
+        if (!tiles || errors > tiles) { map.removeLayer(layer); glLayer = null; return; }
+        glShown = true;
+        if (map.attributionControl) map.attributionControl.addAttribution(OFM_ATTR);
+        if (t === "satelliit") { if (overlayLayer) map.removeLayer(overlayLayer); overlayLayer = null; }
+        else { if (baseLayer) map.removeLayer(baseLayer); if (overlayLayer) map.removeLayer(overlayLayer); baseLayer = overlayLayer = null; }
+      });
+    } catch (e) {
+      if (layer && glLayer === layer) { map.removeLayer(layer); glLayer = null; }
+    }
   }
   setMapType(mapType);
   $("#mapType").addEventListener("click", e => { const b = e.target.closest("[data-type]"); if (b && b.dataset.type !== mapType) setMapType(b.dataset.type); });
