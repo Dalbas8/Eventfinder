@@ -274,3 +274,25 @@ $$;
 
 grant execute on function public.my_profile(text), public.add_friend(text), public.respond_friend(uuid, boolean),
   public.my_friends(), public.friend_activity(), public.is_friend(uuid) to authenticated;
+
+-- Avalik kokkuvõte: mitu inimest läheb ja mitu on huvitatud (nimesid ei näidata, need näevad ainult sõbrad).
+create or replace function public.event_interest_counts()
+returns table (event_key text, going int, interested int)
+language sql stable security definer set search_path = public as $$
+  with g as (
+    select i.event_key, i.user_id from public.interests i where i.kind = 'going'
+    union
+    select r.event_id::text, r.user_id from public.requests r where r.status = 'approved'
+  ),
+  h as (
+    select i.event_key, i.user_id from public.interests i
+    where i.kind = 'interested'
+      and not exists (select 1 from g where g.event_key = i.event_key and g.user_id = i.user_id)
+  ),
+  k as (select event_key from g union select event_key from h)
+  select k.event_key,
+         (select count(*) from g where g.event_key = k.event_key)::int,
+         (select count(*) from h where h.event_key = k.event_key)::int
+  from k
+$$;
+grant execute on function public.event_interest_counts() to anon, authenticated;

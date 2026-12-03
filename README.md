@@ -15,7 +15,9 @@ Eesti ürituste kaart. Lisa oma pidu kaardile, vaata, mis mujal toimub, ja küsi
 - **Minu soovid** – kuhu oled soovi saatnud ja kas sind kinnitati.
 - **Sõbrad** – igal kasutajal on 6-märgiline sõbrakood. Lisa sõber tema koodiga, tema kinnitab kutse.
   Seejärel näed, kuhu sõbrad lähevad ja millest nad huvitatud on; kaardil saab näidata ainult sõprade üritusi (👥 Sõbrad).
-- **Huvitab / Lähen** – märgi iga ürituse juures, kas see huvitab sind või lähed sinna. Seda näevad ainult sinu sõbrad.
+- **Huvitab / Lähen** – märgi iga ürituse juures, kas see huvitab sind või lähed sinna.
+- **Kes lähevad** – iga ürituse juures on kohe näha, kes lähevad ja kes on huvitatud: sina ja sõbrad nimepidi,
+  teised inimesed arvuna (nt „✓ Lähevad: Jaan, Mari +3 · ⭐ Huvitatud: Liis +1“). Võõraste nimesid ei näidata.
 - Igal üritusel on jagatav link ja nupp „Juhised Google Mapsis“.
 
 ## Failid
