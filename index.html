@@ -9,9 +9,11 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2C10 2 5.5 6.6 5.5 12.4 5.5 20 16 30 16 30s10.5-10 10.5-17.6C26.5 6.6 22 2 16 2z' fill='%23E11D48'/%3E%3Ccircle cx='16' cy='12.5' r='4.2' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<link rel="preconnect" href="https://tile.openstreetmap.org">
+<link rel="preconnect" href="https://server.arcgisonline.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   :root {
     color-scheme: light dark;
@@ -874,8 +876,9 @@
   map.createPane("labels");
   map.getPane("labels").style.zIndex = 450;
   map.getPane("labels").style.pointerEvents = "none";
-  const esri = (service, opts = {}) => () => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 20, maxNativeZoom: 18, attribution: ESRI_ATTR, ...opts });
-  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR });
+  const FAST = { keepBuffer: 4, updateWhenZooming: false };
+  const esri = (service, opts = {}) => () => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`, { ...FAST, maxZoom: 20, maxNativeZoom: 18, attribution: ESRI_ATTR, ...opts });
+  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { ...FAST, maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR });
   const MAPTYPES = {
     kaart:     { sources: [osm, esri("World_Street_Map")] },
     satelliit: { sources: [esri("World_Imagery", { attribution: ESRI_ATTR + ", Maxar, Earthstar Geographics" })], overlay: esri("Reference/World_Boundaries_and_Places", { pane: "labels", attribution: "" }) },
@@ -907,7 +910,7 @@
   $("#mapType").addEventListener("click", e => { const b = e.target.closest("[data-type]"); if (b && b.dataset.type !== mapType) setMapType(b.dataset.type); });
 
   const cluster = L.markerClusterGroup({
-    showCoverageOnHover: false, maxClusterRadius: 44, spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false, maxClusterRadius: 44, spiderfyOnMaxZoom: true, chunkedLoading: true,
     iconCreateFunction: c => L.divIcon({ html: `<div class="cluster">${c.getChildCount()}</div>`, className: "", iconSize: [42, 42] })
   }).addTo(map);
   const pinIcon = (k, extra = "") => L.divIcon({
@@ -918,15 +921,20 @@
   const markers = new Map();
   let draftMarker = null;
 
+  let markersKey = "";
   function renderMarkers(list) {
+    const key = list.map(e => [e.id, e.lat, e.lng, e.category, e.title, e.starts_at].join("|")).join("~");
+    if (key === markersKey) return;
+    markersKey = key;
     cluster.clearLayers(); markers.clear();
-    list.forEach(e => {
+    const layers = list.map(e => {
       const m = L.marker([e.lat, e.lng], { icon: pinIcon(e.category), title: e.title, riseOnHover: true });
       m.bindTooltip(`${esc(e.title)}<br><span style="font-weight:500;opacity:.7">${esc(shortWhen(e))}</span>`, { className: "tip", direction: "top" });
       m.on("click", () => openEvent(e.id));
       markers.set(e.id, m);
-      cluster.addLayer(m);
+      return m;
     });
+    cluster.addLayers(layers);
   }
 
   $("#btnLocate").addEventListener("click", () => {
