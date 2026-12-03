@@ -20,6 +20,7 @@ Eesti ürituste kaart. Lisa oma pidu kaardile, vaata, mis mujal toimub, ja küsi
 | Fail | Mis see on |
 | --- | --- |
 | `index.html` | Kogu äpp (kaart: Leaflet + OpenStreetMap) |
+| `events.json` | Päris üritused Eestis (kogutud internetist, igaühel allika link). Möödunud peidetakse automaatselt |
 | `config.js` | Supabase'i aadress ja avalik võti. Tühjana töötab äpp demo-režiimis |
 | `supabase.sql` | Andmebaasi tabelid ja turvareeglid |
 | `SEADISTUS.md` | Samm-sammuline juhend, et kõik kasutajad näeksid samu üritusi |

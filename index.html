@@ -105,6 +105,7 @@
     transition: background .15s, border-color .15s, transform .05s;
   }
   .btn:hover { background: var(--surface-2); }
+  a.btn { text-decoration: none; }
   .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -197,6 +198,8 @@
   }
   .date-tile b { font-size: 20px; font-weight: 800; }
   .date-tile span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .date-tile.until b { font-size: 17px; }
+  .date-tile.until span { font-size: 9.5px; }
   .card-body { min-width: 0; flex: 1; }
   .card-title { font-weight: 700; font-size: 15px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .card-meta { font-size: 13px; color: var(--ink-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -271,6 +274,7 @@
   }
   .pick-bar .btn { height: 32px; background: transparent; color: var(--surface); border-color: color-mix(in srgb, var(--surface) 35%, transparent); }
   .map-wrap.picking #map { cursor: crosshair; }
+  .map-wrap.picking .leaflet-marker-icon { pointer-events: none !important; }
 
   .map-type {
     position: absolute; top: 10px; left: 10px; z-index: 1000;
@@ -636,9 +640,18 @@
     if (k === dayKey(new Date(now.getTime() + 864e5))) return "Homme";
     return cap1(fWd.format(d));
   }
-  const shortWhen = e => { const d = new Date(e.starts_at); return `${relDay(d)} ${fTime.format(d)}`; };
+  const fDM = new Intl.DateTimeFormat("et-EE", { day: "numeric", month: "short", timeZone: TZ });
+  const isMulti = e => endOf(e) - new Date(e.starts_at) > 864e5;
+  const isOngoing = e => new Date(e.starts_at) <= new Date() && endOf(e) > new Date();
+  function shortWhen(e) {
+    const d = new Date(e.starts_at);
+    if (isMulti(e) && isOngoing(e)) return `Kuni ${fDM.format(endOf(e))}`;
+    if (e.all_day) return isMulti(e) ? `${fDM.format(d)} – ${fDM.format(endOf(e))}` : relDay(d);
+    return `${relDay(d)} ${fTime.format(d)}`;
+  }
   function longWhen(e) {
     const s = new Date(e.starts_at);
+    if (e.all_day) return isMulti(e) ? `${cap1(fLong.format(s))} – ${fLong.format(endOf(e))}` : `${cap1(fLong.format(s))} (kellaaeg korraldaja lehel)`;
     let t = `${cap1(fLong.format(s))}, ${fTime.format(s)}`;
     if (e.ends_at) {
       const en = new Date(e.ends_at);
@@ -673,47 +686,13 @@
   // ---------- Andmed: demo (ainult selles brauseris) ----------
   function DemoBackend() {
     const KEY = "eventfinder_demo_v1";
+    // v2: väljamõeldud näidisüritusi enam pole – päris üritused tulevad failist events.json.
     let db = store.get(KEY, null);
-    if (!db || db.v !== 1) db = seed();
+    if (!db || db.v !== 2) db = { v: 2, me: null, users: [], events: [], requests: [] };
     const save = () => store.set(KEY, db);
     const me = () => db.users.find(u => u.id === db.me) || null;
     const evById = id => db.events.find(e => e.id === id);
     const fail = m => { throw new Error(m); };
-
-    function seed() {
-      const now = new Date();
-      const at = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
-      const plus = (iso, h) => new Date(new Date(iso).getTime() + h * 3600e3).toISOString();
-      const until = dow => ((dow - now.getDay() + 7) % 7) || 7;
-      const users = [{ id: "u-mari", name: "Mari" }, { id: "u-karl", name: "Karl" }, { id: "u-liis", name: "Liis" }];
-      const nye = new Date(now.getFullYear(), 11, 31, 21);
-      const nyeIso = nye > now ? nye.toISOString() : at(20, 21);
-      const E = (id, owner, o) => ({ id, owner_id: owner, owner_name: users.find(u => u.id === owner).name, created_at: now.toISOString(), description: "", ends_at: null, capacity: null, price: "", ...o });
-      const s1 = at(until(5), 22), s3 = at(until(6), 23);
-      const events = [
-        E("e1", "u-mari", { title: "Talvine katusepidu T3-s", category: "pidu", venue: "Telliskivi Loomelinnak, T3", address: "Telliskivi 60a, Tallinn", lat: 59.4401, lng: 24.7284, starts_at: s1, ends_at: plus(s1, 6), capacity: 80, price: "10 €", description: "DJ-d kahel korrusel, glögi ja soe tuba. Tule koos sõpradega!" }),
-        E("e2", "u-karl", { title: "Aastavahetuse pidu T1 hoovis", category: "pidu", venue: "Telliskivi Loomelinnak, T1", address: "Telliskivi 60a, Tallinn", lat: 59.4395, lng: 24.7302, starts_at: nyeIso, ends_at: plus(nyeIso, 7), capacity: 150, price: "15 €", description: "Ilutulestik, live-bänd ja südaööl šampus. Riietus: midagi sädelevat." }),
-        E("e3", "u-liis", { title: "Elektroonilise muusika öö", category: "kontsert", venue: "Kultuurikatel", address: "Põhja pst 27a, Tallinn", lat: 59.4437, lng: 24.7538, starts_at: s3, ends_at: plus(s3, 5), capacity: 300, price: "20 €" }),
-        E("e4", "u-karl", { title: "Tudengite glögiõhtu", category: "toit", venue: "Raekoja plats", address: "Raekoja plats, Tartu", lat: 58.3803, lng: 26.7224, starts_at: at(2, 18), ends_at: at(2, 22), capacity: 40, price: "Tasuta", description: "Võta oma kruus kaasa! Glögi ja piparkoogid on meie poolt." }),
-        E("e5", "u-mari", { title: "Talveujumine ja rannasaun", category: "sport", venue: "Pärnu rand", address: "Ranna pst, Pärnu", lat: 58.3741, lng: 24.4979, starts_at: at(until(0), 11), ends_at: at(until(0), 14), capacity: 20, price: "5 €" }),
-        E("e6", "u-liis", { title: "Akustiline õhtu Aidas", category: "kontsert", venue: "Pärimusmuusika Ait", address: "Tasuja pst 6, Viljandi", lat: 58.3626, lng: 25.5960, starts_at: at(5, 19), ends_at: at(5, 22), capacity: 60, price: "12 €" }),
-        E("e7", "u-karl", { title: "Lauamängude õhtu", category: "muu", venue: "Kalamaja, korteripidu", address: "Kalamaja, Tallinn", lat: 59.4448, lng: 24.7380, starts_at: at(1, 18), ends_at: at(1, 23), capacity: 12, price: "Tasuta", description: "Catan, Codenames ja palju muud. Snäkid on olemas, joogid võta ise kaasa." }),
-        E("e8", "u-mari", { title: "Jõuluturu ühine külastus", category: "kultuur", venue: "Tallinna Raekoja plats", address: "Raekoja plats, Tallinn", lat: 59.4372, lng: 24.7453, starts_at: at(3, 17), ends_at: at(3, 20), price: "Tasuta" }),
-        E("e9", "u-liis", { title: "Õhtune ekskursioon lossis", category: "kultuur", venue: "Kuressaare piiskopilinnus", address: "Lossihoov 1, Kuressaare", lat: 58.2483, lng: 22.4789, starts_at: at(6, 18), ends_at: at(6, 20), capacity: 25, price: "8 €" }),
-        E("e10", "u-karl", { title: "Fotomatk Narva jõe ääres", category: "sport", venue: "Narva promenaad", address: "Narva", lat: 59.3770, lng: 28.2010, starts_at: at(4, 10), ends_at: at(4, 14), capacity: 15, price: "Tasuta" })
-      ];
-      const R = (id, ev, u, n, status, message = "") => ({ id, event_id: ev, user_id: u, user_name: users.find(x => x.id === u).name, party_size: n, status, message, contact: "", created_at: now.toISOString() });
-      const requests = [
-        R("r1", "e1", "u-karl", 3, "approved", "Tuleme kolmekesi!"),
-        R("r2", "e1", "u-liis", 2, "pending", "Kas saab ka sõbraga?"),
-        R("r3", "e3", "u-mari", 4, "approved"),
-        R("r4", "e2", "u-mari", 2, "approved"),
-        R("r5", "e2", "u-liis", 5, "pending", "Meie tantsutrupp tahaks tulla 🙂"),
-        R("r6", "e7", "u-mari", 1, "approved"),
-        R("r7", "e4", "u-liis", 3, "approved")
-      ];
-      return { v: 1, me: null, users, events, requests };
-    }
 
     const counts = id => {
       const rs = db.requests.filter(r => r.event_id === id);
@@ -930,7 +909,7 @@
     const layers = list.map(e => {
       const m = L.marker([e.lat, e.lng], { icon: pinIcon(e.category), title: e.title, riseOnHover: true });
       m.bindTooltip(`${esc(e.title)}<br><span style="font-weight:500;opacity:.7">${esc(shortWhen(e))}</span>`, { className: "tip", direction: "top" });
-      m.on("click", () => openEvent(e.id));
+      m.on("click", ev => { if (S.picking) map.fire("click", { latlng: ev.latlng }); else openEvent(e.id); });
       markers.set(e.id, m);
       return m;
     });
@@ -969,6 +948,7 @@
     if (S.when === "today") return dayKey(s) === dayKey(now) || (s <= now && endOf(e) > now);
     const days = (s - now) / 864e5;
     if (S.when === "week") return days < 7;
+    if (S.when === "weekend" && isMulti(e) && s <= now) return true;
     if (S.when === "weekend") return days < 7 && ["Fri", "Sat", "Sun"].includes(fDow.format(s)) && !(fDow.format(s) === "Fri" && Number(fTime.format(s).slice(0, 2)) < 16);
     return true;
   }
@@ -982,7 +962,10 @@
   }
 
   // ---------- Nimekiri ----------
-  const dateTile = e => { const d = new Date(e.starts_at); return `<div class="date-tile" style="${catStyle(e.category)}"><b>${fDay.format(d)}</b><span>${esc(mon(d))}</span></div>`; };
+  const dateTile = e => {
+    const until = isMulti(e) && isOngoing(e), d = until ? endOf(e) : new Date(e.starts_at);
+    return `<div class="date-tile${until ? " until" : ""}" style="${catStyle(e.category)}">${until ? "<span>kuni</span>" : ""}<b>${fDay.format(d)}</b><span>${esc(mon(d))}</span></div>`;
+  };
   function spotsPill(e) {
     if (e.capacity) {
       const free = e.capacity - (e.approved || 0);
@@ -994,6 +977,7 @@
   function statusPill(st) {
     return { pending: `<span class="pill warn">Ootab kinnitust</span>`, approved: `<span class="pill ok">✓ Kinnitatud</span>`, declined: `<span class="pill bad">Tagasi lükatud</span>` }[st] || "";
   }
+  const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
   function eventCard(e) {
     const mine = me() && e.owner_id === me().id;
     const r = myReqFor(e.id);
@@ -1002,7 +986,7 @@
       <div class="card-body">
         <div class="card-title">${esc(e.title)}</div>
         <div class="card-meta">${cat(e.category).emoji} ${esc(shortWhen(e))}${e.venue ? " · " + esc(e.venue) : ""}</div>
-        <div class="card-foot">${mine ? `<span class="pill acc">Sinu üritus</span>` : ""}${r ? statusPill(r.status) : ""}${spotsPill(e)}${e.price ? `<span class="pill">${esc(e.price)}</span>` : ""}</div>
+        <div class="card-foot">${mine ? `<span class="pill acc">Sinu üritus</span>` : ""}${e.curated ? `<span class="pill">🎟️ ${esc(hostOf(e.url) || "Avalik")}</span>` : ""}${r ? statusPill(r.status) : ""}${spotsPill(e)}${e.price ? `<span class="pill">${esc(e.price)}</span>` : ""}</div>
       </div>
     </button>`;
   }
@@ -1162,7 +1146,14 @@
     if (history.replaceState) history.replaceState(null, "", "#e=" + encodeURIComponent(e.id));
 
     let action = "";
-    if (over) {
+    const link = e.url && /^https?:\/\//.test(e.url) ? e.url : "";
+    if (e.curated && !over) {
+      action = `<div class="box">
+        <h3>Avalik üritus</h3>
+        <p class="hint" style="margin:0 0 12px">Selle ürituse info on kogutud internetist. Piletid ja täpsem info on korraldaja lehel – kontrolli enne minekut, sest aeg või hind võib muutuda.</p>
+        ${link ? `<a class="btn primary block" href="${esc(link)}" target="_blank" rel="noopener">Info ja piletid · ${esc(hostOf(link))} ↗</a>` : ""}
+      </div>`;
+    } else if (over) {
       action = `<div class="box"><div class="status-big">See üritus on möödunud.</div></div>`;
     } else if (mine) {
       const rs = S.requests.filter(x => x.event_id === e.id && x.user_id !== u.id);
@@ -1228,15 +1219,15 @@
       <div class="ev-hero" style="${catStyle(e.category)}">
         ${dateTile(e)}
         <div style="min-width:0">
-          <div class="ev-cat">${esc(cat(e.category).label)}${mine ? " · sinu üritus" : ""}</div>
+          <div class="ev-cat">${esc(cat(e.category).label)}${mine ? " · sinu üritus" : ""}${e.curated ? " · avalik üritus" : ""}</div>
           <h3 class="ev-title">${esc(e.title)}</h3>
         </div>
       </div>
       <div class="facts">
         <div class="fact">${ICON.clock}<div><b>${esc(longWhen(e))}</b></div></div>
         <div class="fact">${ICON.pin}<div><b>${esc(e.venue || "Asukoht kaardil")}</b>${e.address ? `<div class="sub">${esc(e.address)}</div>` : ""}</div></div>
-        <div class="fact">${ICON.user}<div>Korraldab <b>${esc(e.owner_name)}</b></div></div>
-        <div class="fact">${ICON.people}<div style="flex:1"><b class="num">${approved}${e.capacity ? " / " + e.capacity : ""}</b> inimest kinnitatud${e.pending ? ` · <span class="sub">${e.pending} soovi ootel</span>` : ""}${meter}</div></div>
+        ${e.owner_name ? `<div class="fact">${ICON.user}<div>Korraldab <b>${esc(e.owner_name)}</b></div></div>` : ""}
+        ${e.curated ? "" : `<div class="fact">${ICON.people}<div style="flex:1"><b class="num">${approved}${e.capacity ? " / " + e.capacity : ""}</b> inimest kinnitatud${e.pending ? ` · <span class="sub">${e.pending} soovi ootel</span>` : ""}${meter}</div></div>`}
         ${e.price ? `<div class="fact">${ICON.ticket}<div><b>${esc(e.price)}</b></div></div>` : ""}
       </div>
       ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
@@ -1474,6 +1465,19 @@
   });
   $("#modeChip").addEventListener("click", () => toast("Demo: andmed on ainult selles brauseris. Vaata SEADISTUS.md, et kõik näeksid samu üritusi."));
 
+  // ---------- Päris üritused (events.json) ----------
+  // Avalikud üritused, mis on kogutud internetist. Neid näevad kõik, soovi saata ei saa – info ja piletid on korraldaja lehel.
+  let curated = [];
+  async function loadCurated() {
+    try {
+      const r = await fetch("events.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const j = await r.json();
+      curated = (j.events || []).filter(e => e && e.id && e.title && isFinite(e.lat) && isFinite(e.lng) && e.starts_at)
+        .map(e => ({ ...e, curated: true, owner_id: null, owner_name: e.organizer || e.venue || "", capacity: null, approved: 0, pending: 0 }));
+    } catch (e) {}
+  }
+
   // ---------- Andmete laadimine ----------
   let loading = null;
   async function refresh() {
@@ -1481,8 +1485,9 @@
     loading = (async () => {
       try {
         const [ev, rq] = await Promise.all([api.listEvents(), me() ? api.listRequests() : Promise.resolve([])]);
-        S.events = ev; S.requests = rq;
+        S.events = [...curated, ...ev]; S.requests = rq;
       } catch (e) {
+        S.events = [...curated, ...S.events.filter(x => !x.curated)];
         toast(friendly(e.message), true);
       }
       renderAccount(); render();
@@ -1506,7 +1511,7 @@
       api = DemoBackend();
     }
     $("#modeChip").hidden = api.mode !== "demo";
-    await api.init(() => refresh());
+    await Promise.all([api.init(() => refresh()), loadCurated()]);
     await refresh();
 
     const m = location.hash.match(/^#e=(.+)$/);
